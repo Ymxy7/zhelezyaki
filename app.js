@@ -225,6 +225,12 @@ function deviceRanking(category){
  rows.onclick=e=>{if(e.target.closest('[data-rank-more]')){shown+=30;render()}}
  render()
 }
+const fpsMethod='<details class="fps-method"><summary>≈ Прогноз FPS по рейтингу</summary>Если в игре есть только прогнозы PCGameBenchmarks, берём промежуточное значение между двумя ближайшими картами по баллам. Такой расчёт менее надёжен. В остальных случаях используем замеры. Для одного разрешения и пресета берём от 3 до 7 ближайших по рейтингу карт с замерами из одного источника. Учитываем, как меняется FPS с ростом баллов, и берём медиану оценок. Прогноз не учитывает конкретный процессор, нехватку видеопамяти и совместимость игры. Запуск не гарантирован.</details>'
+let showPredictions=true
+function extendTest(entry,test,models){
+ if(test.estimate&&Object.values(entry.presets).some(t=>!t.estimate))return test
+ return forecastFPS(test,models,gpuRatings)
+}
 function ranking(){
  const entry=games[game]
  const variants=Object.values(entry.presets)
@@ -240,11 +246,16 @@ function ranking(){
  <div class="box"><div class="tools"><div class="filter">${icon('search')}<input type="search" placeholder="Найти видеокарту" aria-label="Найти видеокарту" value="${esc(filter)}"></div>
  <span>${current.estimate?'Прогноз · PCGameBenchmarks':current.direct?esc(current.publisher??current.board??'Open GPU Benchmarks'):'Замеры и прогнозы · Chaynikam.info'}</span></div>
  <div class="row head"><span>№</span><span>Видеокарта</span><button data-sort>Средний FPS ${ascending?'↑':'↓'}</button><span></span></div><div id="rows"></div></div>
- <p>${current.estimate?'Прогноз PCGameBenchmarks · CC BY 4.0':current.direct?esc('Замеры '+(current.publisher??'Open GPU Benchmarks · CC BY 4.0')):'Архив Chaynikam.info · замеры и прогнозы'}. Процессор: ${esc(current.cpu ?? 'не указан')}. <a class="back" href="${esc(fpsSource(current))}" target="_blank" rel="noopener">Источник</a></p>`:'<div class="box"><p class="empty">Нет результатов для этого разрешения.</p></div>'}`
+ <p>${current.estimate?'Прогноз PCGameBenchmarks · CC BY 4.0':current.direct?esc('Замеры '+(current.publisher??'Open GPU Benchmarks · CC BY 4.0')):'Архив Chaynikam.info · замеры и прогнозы'}. Процессор в источнике: ${esc(current.cpu ?? 'не указан')}. <a class="back" href="${esc(fpsSource(current))}" target="_blank" rel="noopener">Источник</a></p>`:'<div class="box"><p class="empty">Нет результатов для этого разрешения.</p></div>'}`
  $('#resolution').onchange=e=>{resolution=e.target.value;limit=12;ranking()}
  $('#quality').onchange=e=>{selectedPreset=e.target.value;limit=12;ranking()}
  if(!current)return
- const {results,source,stamp,alternateSources}=current
+ const extended=extendTest(entry,current,Object.keys(gpuRatings))
+ if(extended.predictions){
+  $('#ranking .box').insertAdjacentHTML('beforebegin',`<div class="test-controls"><label><input id="show-predictions" type="checkbox" ${showPredictions?'checked':''}> Показать прогнозы по рейтингу</label>${fpsMethod}</div>`)
+  $('#show-predictions').onchange=e=>{showPredictions=e.target.checked;limit=12;ranking()}
+ }
+ const {results,alternateSources,predictions}=showPredictions?extended:current
  $('.filter input').oninput=e=>{filter=e.target.value;limit=12;renderRows()}
  function renderRows(){
  const list=Object.entries(results).sort((a,b)=>parseFloat(b[1])-parseFloat(a[1]))
@@ -254,7 +265,7 @@ function ranking(){
  if(ascending)filtered.reverse()
  $('#rows').innerHTML=filtered.slice(0,limit).map(({gpu,fps,rank})=>`
  <div class="row"><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${esc(shortName("gpu",gpu))}</a>
- <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div><a href="${esc(fpsSource(alternateSources?.[gpu]??current))}" target="_blank" rel="noopener" title="${esc(alternateSources?.[gpu]?.note??'Открыть источник FPS')}">${esc(fps)}${alternateSources?.[gpu]?.note?'*':''}</a></div>
+ <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div>${predictions?.[gpu]?`<b title="Прогноз по рейтингу">≈${fps}</b>`:`<a href="${esc(fpsSource(alternateSources?.[gpu]??current))}" target="_blank" rel="noopener" title="${esc(alternateSources?.[gpu]?.note??'Открыть источник FPS')}">${esc(fps)}${alternateSources?.[gpu]?.note?'*':''}</a>`}</div>
  <button title="Сравнить с другой видеокартой" aria-label="Сравнить ${esc(gpu)}" data-add="${esc(gpu)}">${icon('swap')}</button></div>`).join('')+(filtered.length>limit?'<button class="more" data-more>Показать ещё</button>':'')||'<p class="empty">В этой игре модель не найдена</p>'
  }
  renderRows()
@@ -503,8 +514,10 @@ function details(models){
  ${['Общие сведения',...Object.keys(specSections).slice(1),'Технологии','Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
   `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"?({"Память":"Видеопамять","Корпус и размеры":"Корпус"}[group]??group):group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
+ const priority=t=>t.estimate?-2:t.predictions?1-Object.keys(t.predictions).length:t.direct?3:2
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
-  .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>Number(!!b.test.direct&&!b.test.estimate)-Number(!!a.test.direct&&!a.test.estimate)):[]
+  .map(test=>extendTest(games[name],test,models))
+  .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
  main.innerHTML=`<article class="comparison"><a class="back" href="#${type}">← ${labels[type]}</a><div class="compare-intro"><h1>${models.length===1?esc(shortName(type,models[0])):'Сравнение моделей'}</h1>
  <div class="pair detail">${models.length===2?options():'<button class="primary" data-other>'+icon('plus')+'Добавить к сравнению</button>'}</div>
  ${models.some(model=>shortName(type,model)!==model)?`<details class="model-variants"><summary>Исходные названия моделей</summary><ul>${models.map(model=>'<li>'+esc(model)+'</li>').join('')}</ul></details>`:''}
@@ -516,8 +529,9 @@ function details(models){
  ${table}</section>`:''}
  ${tests.length?`<section id="game-fps"><div class="section-head"><h2>${specLabel("FPS в играх")}</h2></div>
  <p>Полосы сравнивают модели в пределах одного пресета и источника.</p>
+ ${tests.some(x=>x.test.predictions)?fpsMethod:''}
  <div class="test-controls"><label class="shared-toggle" ${models.length===1?'hidden':''}><input id="shared-tests" type="checkbox" ${models.length===2?'checked':''}> Только общие результаты</label>
- <select class="select" id="test-type" aria-label="Источник результатов"><option value="">Все источники</option><option value="archive">Chaynikam.info</option><option value="direct">Открытые замеры</option><option value="estimate">Прогнозы PCGameBenchmarks</option></select></div>
+ <select class="select" id="test-type" aria-label="Источник результатов"><option value="">Все источники</option><option value="archive">Chaynikam.info</option><option value="direct">Открытые замеры</option><option value="forecast">Прогноз по рейтингу</option><option value="estimate">Прогнозы PCGameBenchmarks</option></select></div>
  <div class="game-settings">
  <label>Разрешение<select id="fps-size" class="select"></select></label>
  <label>Настройки графики<select id="fps-quality" class="select"></select></label>
@@ -550,7 +564,10 @@ function details(models){
   let visible=24
   const renderGames=()=>{
    const score=queryScore(search.value)
-   const eligible=filters.filter(({name,test})=>(!sourceFilter.value||sourceFilter.value===(test.estimate?'estimate':test.direct?'direct':'archive'))&&score(norm(name))&&
+   const mode=sourceFilter.value
+   const eligible=filters.map(item=>mode==='direct'&&item.test.original?{...item,test:item.test.original}:item)
+    .filter(({name,test})=>(!mode||(mode==='forecast'?test.predictions:mode===(test.estimate?'estimate':test.direct?'direct':'archive')))&&score(norm(name))&&
+    (!mode||mode!=='direct'||models.some(model=>Object.hasOwn(test.results,model)))&&
     (!shared.checked||models.every(model=>Object.hasOwn(test.results,model))))
    const sizes=[...new Set(eligible.map(x=>x.res))].sort((a,b)=>parseInt(a)-parseInt(b))
    populate(size,sizes.map(r=>[r,r.replace('x',' × ')]),'Все разрешения')
@@ -576,12 +593,12 @@ function details(models){
     return `<article class="game-card"><div class="game-card-head"><a href="#game/${encode(name)}/${encode(preset)}">${esc(name)}</a><small>${esc(resolution.replace('x',' × '))}</small></div>
     <select class="select game-preset" data-index="${index}" aria-label="Пресет для ${esc(name)}">${items.map((item,i)=>{
      const [q,r]=item.preset.split('|')
-     return `<option value="${i}" ${item===test?'selected':''}>${esc(qualityLabel(q))} · ${esc(r.replace('x',' × '))}</option>`
+     return `<option value="${i}" ${item===test?'selected':''}>${item.predictions?'≈ ':''}${esc(qualityLabel(q))} · ${esc(r.replace('x',' × '))}</option>`
     }).join('')}</select>
-    <div class="test-meta">${esc(qualityLabel(quality))} <a href="${esc(fpsSource(test))}" target="_blank" rel="noopener">${test.estimate?'Прогноз':test.direct?'Замер':'Архив'}</a></div>
-    ${models.map((model,i)=>`<div class="fps-model model-${i}"><span>${esc(shortName(type,model))}</span><strong>${results[model]?(test.alternateSources?.[model]?.url?`<a href="${esc(test.alternateSources[model].url)}" target="_blank" rel="noopener">${esc(results[model])} FPS ↗</a>`:esc(results[model])+' FPS'):'Нет данных'}</strong>
-     ${results[model]&&(test.alternateSources?.[model]?.note||test.cpu&&test.publisher!=='Notebookcheck')?`<small>${esc(test.alternateSources?.[model]?.note||test.cpu)}</small>`:''}<div class="track" aria-hidden="true"><div style="width:${100*(parseFloat(results[model])||0)/scale}%"></div></div></div>`).join('')}
-     ${delta>=0.1?`<p class="fps-delta">${esc(shortName(type,models[values.indexOf(Math.max(...values))]))} · +${delta.toFixed(1)}%</p>`:''}</article>`
+    <div class="test-meta">${esc(qualityLabel(quality))} <a href="${esc(fpsSource(test))}" target="_blank" rel="noopener">${test.estimate?'Прогноз ↗':test.predictions?'База прогноза ↗':test.direct?'Замер':'Архив'}</a></div>
+    ${models.map((model,i)=>`<div class="fps-model model-${i}"><span>${esc(shortName(type,model))}</span><strong>${test.predictions?.[model]?`≈ ${results[model]} FPS`:results[model]?(test.alternateSources?.[model]?.url?`<a href="${esc(test.alternateSources[model].url)}" target="_blank" rel="noopener">${esc(results[model])} FPS ↗</a>`:esc(results[model])+' FPS'):'Нет данных'}</strong>
+     ${test.predictions?.[model]?`<small>Прогноз по рейтингу · ${test.estimate?'по оценкам PCGameBenchmarks, низкая точность':'база из '+test.anchorCount+' карт'}</small>`:results[model]&&(test.alternateSources?.[model]?.note||test.cpu&&test.publisher!=='Notebookcheck')?`<small>${esc(test.alternateSources?.[model]?.note||test.cpu)}</small>`:''}<div class="track" aria-hidden="true"><div style="width:${100*(parseFloat(results[model])||0)/scale}%"></div></div></div>`).join('')}
+     ${delta>=0.1?`<p class="fps-delta">${test.predictions?'≈ ':''}${esc(shortName(type,models[values.indexOf(Math.max(...values))]))} · +${delta.toFixed(1)}%</p>`:''}</article>`
    }
    const cards=$('.game-cards')
    cards.onchange=e=>{

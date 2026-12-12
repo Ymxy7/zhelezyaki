@@ -400,3 +400,4 @@ footer.wrap{padding-bottom:calc(35px + env(safe-area-inset-bottom))}
  .gpu-summary .summary-bar span{white-space:normal;overflow-wrap:anywhere}
  .gpu-summary .summary-bar .track{grid-row:2;grid-column:1/-1;height:7px}
 }
+.fps-method{font-size:.92em;line-height:1.55;margin:.6em 0;max-width:70ch;color:#425b74}.fps-method summary{cursor:pointer;font-weight:600;color:#285d89}.test-controls:has(#show-predictions){flex-wrap:wrap;margin-bottom:12px}.score b[title]{color:#285d89;font-variant-numeric:tabular-nums}
