@@ -302,7 +302,7 @@ function catalog(c){
  if(gpuType)gpuType.onchange=reset
  update()
 }
-function comparisonSummary(models,specs,tests){
+function comparisonSummary(models,specs){
  if(models.length<2)return ''
  const rows=[]
  function scale(label,values,unit){
@@ -314,17 +314,43 @@ function comparisonSummary(models,specs,tests){
    <b>${values[i].toLocaleString('ru',{maximumFractionDigits:1})} ${unit}</b></div>`).join('')}</div>`)
  }
  if(type==='smartphone')return phonePanel(models,specs,scale,rows)
- if(type==='gpu'){
-  const common=tests.filter(({test})=>test.preset==='ultra|1920x1080'&&models.every(model=>/^\d+(\.\d+)?$/.test(test.results[model])))
-  if(common.length)scale('Средний FPS · 1080p, ультра · общих игр: '+common.length,
-   models.map(model=>common.reduce((sum,{test})=>sum+Number(test.results[model]),0)/common.length),'FPS')
- }
  const fields={gpu:['TDP','Шейдерные блоки'],cpu:['Ядра','Потоки','TDP'],soc:['Ядра','Техпроцесс']}
  for(const field of fields[type]){
   const values=specs.map(s=>s[field]?.match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)$/))
   if(values.every(v=>v&&v[2]===values[0][2]))scale(field,values.map(v=>Number(v[1].replace(',','.'))),esc(values[0][2]))
  }
  return rows.length?`<div class="summary-panel">${rows.slice(0,2).join('')}</div>`:''
+}
+function gpuSummary(models,tests){
+ const shared=Map.groupBy(tests.filter(({test})=>models.every(model=>{
+  const fps=test.results[model]
+  return /^\d+(?:\.\d+)?$/.test(fps)&&Number(fps)>0
+ })),({test})=>test.preset)
+ const resolutions=[...new Set(tests.map(({test})=>test.preset.split('|')[1]))].sort((a,b)=>parseInt(a)-parseInt(b))
+ if(!resolutions.length)return
+ const resolution=$('#summary-resolution'),quality=$('#summary-quality'),output=$('#summary-fps')
+ resolution.innerHTML=resolutions.map(size=>`<option value="${esc(size)}">${esc(size.replace('x',' × '))}</option>`).join('')
+ const preferred=shared.has('ultra|1920x1080')?'ultra|1920x1080':shared.keys().next().value
+ resolution.value=preferred?.split('|')[1]??resolutions[0]
+ function render(){
+  const common=shared.get(quality.value)??[]
+  if(!common.length){output.innerHTML='<p>Нет общих результатов для этих настроек.</p>';return}
+  const values=models.map(model=>common.reduce((sum,{test})=>sum+Number(test.results[model]),0)/common.length)
+  const max=Math.max(...values)
+  output.innerHTML=`<strong>Средний FPS · общих игр: ${new Set(common.map(({name})=>name)).size}</strong>`+
+   models.map((model,i)=>`<div class="summary-bar model-${i}"><span>${esc(shortName('gpu',model))}</span>
+   <div class="track"><div style="width:${100*values[i]/max}%"></div></div>
+   <b>${values[i].toLocaleString('ru',{maximumFractionDigits:1})} FPS</b></div>`).join('')
+ }
+ function updatePresets(){
+  const presets=[...new Set(tests.map(({test})=>test.preset))].filter(preset=>preset.endsWith('|'+resolution.value))
+  quality.innerHTML=presets.map(preset=>`<option value="${esc(preset)}">${esc(qualityLabel(preset.split('|')[0]))}${shared.has(preset)?'':' · нет общих результатов'}</option>`).join('')
+  quality.value=presets.includes(preferred)?preferred:presets.find(preset=>shared.has(preset))??presets[0]
+  render()
+ }
+ resolution.onchange=updatePresets
+ quality.onchange=render
+ updatePresets()
 }
 const specSections={
  'Источники':/^(источник|проверено по)/i,
@@ -347,7 +373,9 @@ function details(models){
  const sharedGeekbench7=specs.length===2&&specs.every(spec=>['одно ядро','все ядра'].every(mode=>Number(spec['Geekbench 7 · '+mode])>0))
  const keys=[...new Set(specs.flatMap(Object.keys))].filter(key=>
   ![...hiddenPhoneFields,'Модель смартфона','Название Xiaomi','Название Samsung','Название Huawei','Процессор в Geekbench 7'].includes(key)&&(sharedGeekbench7||!key.includes('Geekbench 7')))
- const groups=Object.groupBy(keys,key=>Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения')
+ const properties=type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
+ const groups=Object.groupBy(properties,key=>Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения')
+ if(type==='gpu')delete groups.Экран
  const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${esc(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
  ${['Общие сведения',...Object.keys(specSections).slice(1),'Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
@@ -361,7 +389,10 @@ function details(models){
  <nav class="section-links" aria-label="Разделы сравнения">${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
  </div>
  
- ${comparisonSummary(models,specs,tests)}
+ ${type==='gpu'&&models.length===2&&tests.length?`<div class="summary-panel gpu-summary">
+ <div class="test-controls"><select class="select" id="summary-resolution" aria-label="Разрешение"></select>
+ <select class="select" id="summary-quality" aria-label="Настройки графики"></select></div>
+ <div id="summary-fps" aria-live="polite"></div></div>`:comparisonSummary(models,specs)}
  ${keys.length?`<section id="specs"><div class="section-head"><h2>Характеристики</h2>${models.length===2?'<label><input id="differences" type="checkbox"> Только различия</label>':''}</div>
  ${table}</section>`:''}
  ${tests.length?`<section id="game-fps"><div class="section-head"><h2>FPS в играх</h2></div>
@@ -371,6 +402,7 @@ function details(models){
  <input id="game-filter" type="search" placeholder="Найти игру" aria-label="Найти игру">
  <div class="game-cards"></div></section>`:''}</article>`
  const differences=$('#differences')
+ if(type==='gpu'&&models.length===2&&tests.length)gpuSummary(models,tests)
  if(differences)differences.onchange=()=>$('#specs').classList.toggle('only-differences',differences.checked)
  if(tests.length){
   const search=$('#game-filter')

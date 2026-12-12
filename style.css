@@ -375,3 +375,7 @@ footer.wrap{padding-bottom:calc(35px + env(safe-area-inset-bottom))}
 .device-ranking .row a,.device-ranking .row span{overflow-wrap:anywhere;min-width:0}
 .box .row.head,.box .row.head:hover{background:#405977;color:white}
 .box .row.head button,.box .row.head:hover button{color:white}
+.summary-panel.gpu-summary{grid-template-columns:minmax(0,1fr);gap:10px}
+.gpu-summary .test-controls{margin:0;gap:8px}
+.gpu-summary .test-controls select{flex:1 1 155px;min-width:0;height:44px}
+.gpu-summary p{margin:0;color:inherit}
