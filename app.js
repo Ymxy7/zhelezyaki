@@ -160,12 +160,45 @@ function options(){
 }
 function home(){
  pairs=homePairs
- main.innerHTML=`<section class="hero"><img src="gpu.png" alt=""><div class="intro">
+ main.innerHTML=`<section class="hero"><div class="intro">
  <h1>Сравнение <em>устройств</em></h1>
  ${tabs()}<div class="pair">${options()}</div>
  <button class="primary" data-compare ${pairs[type].every(Boolean)?'':'disabled'}>${icon('swap')}Сравнить</button></div></section>
  <div id="ranking"></div>`
- ranking()
+ if(type==='gpu')ranking()
+ else deviceRanking(type)
+}
+function deviceRanking(category){
+ const settings={
+  cpu:['Рейтинг процессоров',[['Ядра','Ядра'],['Потоки','Потоки']]],
+  smartphone:['Рейтинг смартфонов',[['Geekbench 6 · все ядра','Geekbench 6 · все ядра'],['Geekbench 6 · одно ядро','Geekbench 6 · одно ядро']]],
+  soc:['Рейтинг SoC',[['Техпроцесс, нм','Техпроцесс',true],['Ядра CPU','Ядра']]]
+ }
+ const [title,metrics]=settings[category]
+ $('#ranking').innerHTML=`<h2 class="heading">${icon('chart')}${title}</h2>
+ <div class="box device-ranking"><div class="tools">
+ <input id="rank-filter" type="search" placeholder="Найти модель" aria-label="Найти модель">
+ <select class="select" id="rank-metric" aria-label="Критерий рейтинга">${metrics.map(([label],i)=>`<option value="${i}">${label}</option>`).join('')}</select>
+ </div><div id="device-ranks"></div></div>`
+ const filterInput=$('#rank-filter'),metricInput=$('#rank-metric'),rows=$('#device-ranks')
+ let shown=12
+ function render(){
+  const [label,field,smallerFirst]=metrics[Number(metricInput.value)]
+  const search=queryScore(filterInput.value)
+  const ranked=catalogEntries.filter(entry=>entry.c===category&&(search(entry.key,entry.vendor)||search(norm(entry.label),entry.vendor)))
+   .map(entry=>{
+    const raw=parts[category][entry.n][field]
+    return {...entry,value:smallerFirst&&!/^[\d.]+\s*nm$/i.test(raw??'')?NaN:parseFloat(raw)}
+   }).filter(entry=>Number.isFinite(entry.value)&&entry.value>0)
+   .sort((a,b)=>(smallerFirst?a.value-b.value:b.value-a.value)||a.label.localeCompare(b.label,'ru'))
+  rows.innerHTML=`<div class="row head"><span>№</span><span>Модель</span><span>${label}</span><span></span></div>`+
+   (ranked.slice(0,shown).map(({n,label,value},i)=>`<div class="row"><span>${i+1}</span><a href="#${category}/${encode(n)}">${esc(label)}</a>
+   <span>${value.toLocaleString('ru')}${smallerFirst?' нм':''}</span><button aria-label="Сравнить ${esc(label)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
+   (ranked.length>shown?'<button class="more" data-rank-more>Показать ещё</button>':'')
+ }
+ filterInput.oninput=metricInput.onchange=()=>{shown=12;render()}
+ rows.onclick=e=>{if(e.target.closest('[data-rank-more]')){shown+=30;render()}}
+ render()
 }
 function ranking(){
  const entry=games[game]
@@ -180,9 +213,9 @@ function ranking(){
  <select class="select" id="quality" aria-label="Настройки графики" ${available.length?'':'disabled'}>${available.map(v=>`<option value="${esc(v.preset)}" ${v===current?'selected':''}>${esc(qualityLabel(v.preset.split('|')[0]))}</option>`).join('')||'<option>Нет пресетов</option>'}</select></div></div>
  ${current?`
  <div class="box"><div class="tools"><div class="filter">${icon('search')}<input type="search" placeholder="Найти видеокарту" aria-label="Найти видеокарту" value="${esc(filter)}"></div>
- <span>${current.estimate?'Прогноз · PCGameBenchmarks':current.direct?esc(current.board)+' · '+esc(current.cpu):'Замеры и прогнозы · Chaynikam.info'}</span></div>
+ <span>${current.estimate?'Прогноз · PCGameBenchmarks':current.direct?esc(current.publisher??current.board??'Open GPU Benchmarks'):'Замеры и прогнозы · Chaynikam.info'}</span></div>
  <div class="row head"><span>№</span><span>Видеокарта</span><button data-sort>Средний FPS ${ascending?'↑':'↓'}</button><span></span></div><div id="rows"></div></div>
- <p>${current.estimate?'Прогноз PCGameBenchmarks · CC BY 4.0':current.direct?'Замеры Open GPU Benchmarks · CC BY 4.0':'Архив Chaynikam.info · замеры и прогнозы'}. Процессор: ${esc(current.cpu ?? 'не указан')}. <a class="back" href="${esc(fpsSource(current))}" target="_blank" rel="noopener">Источник</a></p>`:'<div class="box"><p class="empty">Нет результатов для этого разрешения.</p></div>'}`
+ <p>${current.estimate?'Прогноз PCGameBenchmarks · CC BY 4.0':current.direct?esc('Замеры '+(current.publisher??'Open GPU Benchmarks · CC BY 4.0')):'Архив Chaynikam.info · замеры и прогнозы'}. Процессор: ${esc(current.cpu ?? 'не указан')}. <a class="back" href="${esc(fpsSource(current))}" target="_blank" rel="noopener">Источник</a></p>`:'<div class="box"><p class="empty">Нет результатов для этого разрешения.</p></div>'}`
  $('#resolution').onchange=e=>{resolution=e.target.value;limit=12;ranking()}
  $('#quality').onchange=e=>{selectedPreset=e.target.value;limit=12;ranking()}
  if(!current)return
@@ -196,10 +229,11 @@ function ranking(){
  if(ascending)filtered.reverse()
  $('#rows').innerHTML=filtered.slice(0,limit).map(({gpu,fps,rank})=>`
  <div class="row"><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${esc(shortName("gpu",gpu))}</a>
- <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div><a href="${esc(fpsSource(alternateSources[gpu]??current))}" target="_blank" rel="noopener" title="Открыть источник FPS">${esc(fps)}</a></div>
+ <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div><a href="${esc(fpsSource(alternateSources?.[gpu]??current))}" target="_blank" rel="noopener" title="${esc(alternateSources?.[gpu]?.note??'Открыть источник FPS')}">${esc(fps)}${alternateSources?.[gpu]?.note?'*':''}</a></div>
  <button title="Сравнить с другой видеокартой" aria-label="Сравнить ${esc(gpu)}" data-add="${esc(gpu)}">${icon('swap')}</button></div>`).join('')+(filtered.length>limit?'<button class="more" data-more>Показать ещё</button>':'')||'<p class="empty">В этой игре модель не найдена</p>'
  }
  renderRows()
+ if(current.publisher==='ComputerBase')$('#ranking').insertAdjacentHTML('beforeend','<p>* FSR 3.1. ComputerBase отмечает более низкое качество изображения у этих карт.</p>')
  $('#rows').onclick=e=>{if(e.target.closest('[data-more]')){limit+=30;renderRows()}}
 }
 function catalog(c){

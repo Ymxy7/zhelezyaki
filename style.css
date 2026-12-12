@@ -367,3 +367,11 @@ footer.wrap{padding-bottom:calc(35px + env(safe-area-inset-bottom))}
  dialog section{min-height:0;overscroll-behavior:contain}
  dialog input{font-size:16px}
 }
+.hero .intro{width:100%}
+.device-ranking .tools{flex-wrap:wrap}
+.device-ranking .tools input{flex:1 1 200px;width:auto;min-width:0}
+.device-ranking .tools select{max-width:100%;min-height:44px}
+.device-ranking .row{grid-template-columns:3ch minmax(0,1fr) minmax(66px,24%) 44px;gap:8px}
+.device-ranking .row a,.device-ranking .row span{overflow-wrap:anywhere;min-width:0}
+.box .row.head,.box .row.head:hover{background:#405977;color:white}
+.box .row.head button,.box .row.head:hover button{color:white}
