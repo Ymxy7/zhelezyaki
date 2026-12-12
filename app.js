@@ -380,7 +380,8 @@ function details(models){
  const specs=models.map(n=>{
   const spec=parts[type][n]
   if(type!=='gpu')return spec
-  const {'Год выхода':year,'Дата выхода':date,...properties}=spec
+  const {'Год выхода':year,'Дата выхода':date,'Шина':bus,...properties}=spec
+  if(!properties['Шина памяти']&&bus)properties['Шина памяти']=bus
   return {'Дата выхода':gpuReleaseDate(date||year),...properties}
  })
 
@@ -390,14 +391,15 @@ function details(models){
  const properties=type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
  const groups=Object.groupBy(properties,key=>{
   if(type==='gpu'&&key==='Видеовыходы')return 'Корпус и размеры'
-  if(type==='gpu'&&/памят|пропускная способность|^шина$/i.test(key))return 'Память'
+  if(type==='gpu'&&/^(OpenGL|OpenCL|Shader Model|Прочее|DirectX|Vulkan)$/i.test(key))return 'Технологии'
+  if(type==='gpu'&&/памят|пропускная способность/i.test(key))return 'Память'
   return Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения'
  })
  if(type==='gpu')delete groups.Экран
  const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${esc(type==="gpu"&&key==="Частота памяти"?"Частота видеопамяти":key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
- ${['Общие сведения',...Object.keys(specSections).slice(1),'Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
-  `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"&&group==="Память"?"Видеопамять":group)}</th></tr>
+ ${['Общие сведения',...Object.keys(specSections).slice(1),'Технологии','Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
+  `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"?({"Память":"Видеопамять","Корпус и размеры":"Корпус"}[group]??group):group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))):[]
