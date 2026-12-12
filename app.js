@@ -1,5 +1,12 @@
 const $=s=>document.querySelector(s)
 const icons={
+ camera:'M2 7h5l2-3h6l2 3h5v13H2z M8 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
+ battery:'M2 6h18v12H2z M23 10v4 M6 10v4m4-4v4m4-4v4',
+ ram:'M2 6h20v11H2z M6 10v3m4-3v3m4-3v3m4-3v3 M6 17v2m4-2v2m4-2v2m4-2v2',
+ storage:'M5 4h14l3 11v5H2v-5z M2 15h20M6 17.5h2',
+ weight:'M4 20h16l-3-12H7z M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
+ link:'M10 14a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2 M14 10a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2',
+ filter:'M3 6h18M6 12h12M9 18h6',
  gpu:'M2 5h20v13H2z M5 18v2h9v-2 M6 11.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M14 11.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
  cpu:'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
  smartphone:'M6 2h12v20H6z M11 19h2',
@@ -231,7 +238,7 @@ function options(){
 function phonePhoto(name,format='thumb'){
  const paths=typeof phoneImages==='undefined'?null:phoneImages[name]
  if(!paths)return ''
- const urls=paths.map(path=>path.startsWith('db/')?'https://phonedb.net/img/'+path.slice(3):'https://fdn2.gsmarena.com/vv/'+path)
+ const urls=paths.map(path=>path.startsWith('https://')?path:path.startsWith('db/')?'https://phonedb.net/img/'+path.slice(3):'https://fdn2.gsmarena.com/vv/'+path)
  if(format!=='thumb')urls.reverse()
  const [src,backup]=urls
  return `<img class="phone-photo ${format}" src="${esc(src)}" alt="" referrerpolicy="no-referrer" decoding="async" loading="${format==='thumb'?'lazy':'eager'}" ${backup?'data-backup="'+esc(backup)+'"':''}>`
@@ -254,12 +261,29 @@ function itemIcon(category,name){
 }
 const viewer=$('#photo-viewer')
 viewer.onclick=event=>{
+ const tab=event.target.closest('[data-photo]')
+ if(tab){showPhoto(tab.dataset.photo);viewer.querySelector('[aria-pressed=true]')?.focus();return}
  if(event.target===viewer||event.target.closest('button'))viewer.close()
 }
 viewer.onclose=()=>viewer.replaceChildren()
 function showPhoto(name){
- viewer.innerHTML=`<div class="line"><strong>${esc(shortName('smartphone',name))}</strong><button aria-label="Закрыть">×</button></div>${phonePhoto(name,'zoomed')}`
- viewer.showModal()
+ const credit=typeof photoCredits==='undefined'?null:photoCredits[name]
+ const options=pairs.smartphone.filter(n=>phoneImages[n])
+ const tabs=options.length>1?'<div class="photo-tabs">'+options.map(n=>'<button data-photo="'+esc(n)+'" aria-pressed="'+(name===n)+'">'+esc(shortName('smartphone',n))+'</button>').join('')+'</div>':''
+ const author=credit?'<small><a target="_blank" rel="noopener" href="'+esc(credit[0])+'">Wikimedia Commons · '+esc(credit[1])+'</a> · '+(credit[3]?.startsWith('http')?'<a target="_blank" rel="noopener" href="'+esc(credit[3])+'">'+esc(credit[2])+'</a>':esc(credit[2]))+'</small>':''
+ viewer.innerHTML='<div class="line"><strong>'+esc(shortName('smartphone',name))+'</strong><button aria-label="Закрыть">×</button></div>'+phonePhoto(name,'zoomed')+tabs+author
+ if(!viewer.open)viewer.showModal()
+}
+const highlights=[
+ ['Экран','smartphone'],['Основная камера','camera','Камера'],['Аккумулятор','battery'],
+ ['ОЗУ','ram'],['Встроенная память','storage','Память'],['Вес','weight']
+]
+function phoneHighlights(spec,specs){
+ return '<div class="highlights">'+highlights.filter(([key])=>specs.some(x=>x[key])).map(([key,i,label])=>{
+  const raw=String(spec[key]||'—')
+  const value=key==='Основная камера'?raw.split(' · ')[0]:raw
+  return '<span title="'+esc(raw)+'">'+icon(i)+'<b>'+esc(value)+'</b>'+(label||key)+'</span>'
+ }).join('')+'</div>'
 }
 function deviceArt(category,name=''){
  const spec=parts[category]?.[name]
@@ -280,14 +304,14 @@ function compareCards(models,specs){
  const cards=models.map((model,i)=>{
   const s=specs[i]
   const photo=type==='smartphone'&&phonePhoto(model,'portrait')
-  const config=type==='smartphone'?[s.SoC,s['Встроенная память']].filter(v=>v&&v.length<55):[]
+  const config=type==='smartphone'?[s.SoC].filter(v=>v&&v.length<55):[]
   const title=esc(shortName(type,model))
   return `<div class="product">
    ${photo?`<button data-zoom="${esc(model)}" aria-label="Увеличить фото ${title}">${photo}</button>`:deviceArt(type,model)}
    <button class="product-name" data-slot="${i}" title="Выбрать модель">${title} ${icon('down')}</button>
    ${config.length?`<small class="configuration">${config.map(esc).join(' · ')}</small>`:''}
-   <span class="facts">${stats.map(k=>`<span><b>${esc(s[k]||'—')}</b>${esc(k)}</span>`).join('')}</span>
-  </div>`
+   ${type==="smartphone"?phoneHighlights(s,specs):`<span class="facts">${stats.map(k=>`<span><b>${esc(s[k]||'—')}</b>${esc(k)}</span>`).join('')}</span>`}
+   </div>`
  })
  if(models.length===1)cards.push(`<button class="product add-product" data-other>${icon('plus')}Добавить к сравнению</button>`)
  return `<div class="products">${cards.join(models.length===2?'<button class="swap-models" data-swap title="Поменять местами" aria-label="Поменять местами">'+icon('swap')+'</button>':'')}</div>`
@@ -629,7 +653,7 @@ function details(models){
  const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
  const sections=['Общие сведения',...Object.keys(specSections).slice(1),'Связь и передача данных','Программное обеспечение','Технологии','Источники'].filter(group=>Object.hasOwn(groups,group))
  const sectionName=group=>type==='smartphone'?({'Питание':'Аккумулятор и зарядка','Процессор и графика':'Производительность'}[group]??group):type==='gpu'?({'Память':'Видеопамять','Корпус и размеры':'Корпус'}[group]??group):group
- const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
+ const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${type==="smartphone"?phonePhoto(n):""}${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
  ${sections.map((group,index)=>
   `<tbody id="group-${index}"><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(sectionName(group))}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
@@ -639,6 +663,10 @@ function details(models){
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
  main.innerHTML=`<article class="comparison comparison-${type}"><div class="crumb"><a href="#home">Главная</a> / <a href="#${type}">${labels[type]}</a> / ${models.length===2?'Сравнение':'Характеристики'}</div>
  <div class="compare-intro" id="overview"><h1>${models.map(n=>esc(shortName(type,n))).join(' <em>vs</em> ')}</h1>
+ <div class="compare-tools">
+ ${models.length===2&&keys.length?'<button data-diff>'+icon('filter')+'Только различия</button>':''}
+ <button data-copy>${icon('link')}Скопировать ссылку</button>
+ </div>
  ${compareCards(models,specs)}
  ${models.some(model=>shortName(type,model)!==model)?`<details class="model-variants"><summary>Исходные названия моделей</summary><ul>${models.map(model=>'<li>'+esc(model)+'</li>').join('')}</ul></details>`:''}
  </div>
@@ -807,6 +835,21 @@ main.onclick=e=>{
  if(!b)return
  const a=b.dataset
  if(a.zoom)return showPhoto(a.zoom)
+ if('diff' in a){
+  const check=$('#differences')
+  if(!check.checked)check.click()
+  $('#specs').scrollIntoView()
+  return
+ }
+ if('copy' in a){
+  navigator.clipboard?.writeText(location.href).then(()=>{
+   const text=b.innerHTML
+   b.textContent='Ссылка скопирована'
+   setTimeout(()=>b.innerHTML=text,1800)
+  },()=>window.prompt('Скопируйте ссылку',location.href))
+  if(!navigator.clipboard)window.prompt('Скопируйте ссылку',location.href)
+  return
+ }
  if(a.catalogCompare)pick('Сравнить с…',a.category,({n})=>go(a.category,a.catalogCompare,n),a.catalogCompare)
  if(a.body!==undefined){
   document.querySelectorAll('.body-view').forEach((view,i)=>view.toggleAttribute('hidden',i!==Number(a.body)))

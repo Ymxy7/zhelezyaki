@@ -272,3 +272,52 @@ dialog section button:has(.thumb){min-height:60px}
  #photo-viewer{height:auto}
  .device-ranking .thumb{width:23px}
 }
+/* Comparison overview and product gallery */
+.compare-tools,.photo-tabs{display:flex;justify-content:center;align-items:center;gap:10px}
+.compare-tools{margin:0 0 16px;flex-wrap:wrap}
+.compare-tools button,.photo-tabs button[data-photo]{display:flex;align-items:center;justify-content:center;gap:7px;border-radius:20px;padding:8px 16px;background:white;border:1px solid var(--line);font-size:14px;color:#245069;width:auto;height:auto;min-width:0}
+.compare-tools svg{width:17px;height:17px}
+.compare-tools button:hover,.photo-tabs button[data-photo][aria-pressed=true]{color:#02695d;background:#dcf7ee;border-color:#94daca}
+.comparison .compare-intro h1{text-align:center;margin-bottom:12px}
+.compare-intro h1 em{background:#e2ebf1;border-radius:50%;font-size:.55em;display:inline-grid;place-items:center;width:2em;height:2em;vertical-align:middle}
+.comparison-smartphone .products>.product:not(.add-product){gap:9px;padding-bottom:0;border-bottom:0;border-top:4px solid var(--accent)}
+.comparison-smartphone .product-name{font-size:21px}
+.comparison-smartphone .configuration{font-size:14px}
+.highlights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-self:stretch;margin:auto -20px 0;background:linear-gradient(#fff,#f8fbfc)}
+.highlights span{display:flex;flex-direction:column;align-items:center;padding:14px 5px;gap:4px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.highlights svg{width:21px;height:21px;color:var(--accent)}
+.highlights b{font-size:15px;color:var(--ink);max-width:100%;margin:auto 0}
+.comparison-smartphone .swap-models{top:29%}
+.comparison-smartphone .spec-grid thead th{background:white;color:var(--ink);border-bottom:3px solid var(--line)}
+.comparison-smartphone .spec-grid thead th:nth-child(2){color:#007869;border-bottom-color:var(--a)}
+.comparison-smartphone .spec-grid thead th:nth-child(3){color:#3654bc;border-bottom-color:var(--b)}
+.spec-grid .thumb{display:inline-block;vertical-align:middle;margin-right:10px;width:32px;height:40px}
+#photo-viewer .zoomed{height:min(57dvh,610px)}
+#photo-viewer small{display:block;text-align:center;margin:10px auto;overflow-wrap:anywhere}
+.photo-tabs button[data-photo]{flex:1;overflow-wrap:anywhere;border-radius:9px}
+@media(max-width:700px){
+ .highlights{grid-template-columns:repeat(2,minmax(0,1fr));margin-inline:-7px}
+ .highlights span{font-size:11px;padding:10px 3px}
+ .highlights b{font-size:12px}
+ .highlights svg{width:17px;height:17px}
+ .comparison-smartphone .product-name{font-size:15px}
+ .comparison-smartphone .configuration{font-size:11px}
+ .compare-tools{gap:5px;margin-bottom:12px}
+ .compare-tools button{font-size:12px;padding:8px 7px;gap:4px}
+ .comparison-smartphone .swap-models{top:18%}
+ .spec-grid .thumb{display:block;margin:0 auto 4px;height:28px}
+ .comparison-smartphone .spec-grid thead th{padding:7px 3px;font-size:12px}
+}
+@media(max-height:500px){.spec-grid .thumb{display:none}}
+@supports (grid-template-rows:subgrid){
+ .comparison-smartphone .products>.product:not(.add-product){display:grid;grid-template-columns:minmax(0,1fr);grid-row:1/span 5;grid-template-rows:subgrid;justify-items:center;row-gap:9px}
+ .comparison-smartphone .products>.product:nth-child(3){grid-column:2}
+ .comparison-smartphone .products>.add-product{grid-row:1/span 5;grid-column:2}
+ .product .configuration{grid-row:3}
+ .product .product-name{grid-row:2}
+ .product .highlights{grid-row:4/-1;align-self:stretch;justify-self:stretch;grid-template-rows:subgrid;row-gap:9px;margin-top:0}
+ .highlights span{align-self:stretch}
+ @media(max-width:700px){
+  .comparison-smartphone .products>.product:not(.add-product),.comparison-smartphone .products>.add-product{grid-row:1/span 6}
+ }
+}
