@@ -342,3 +342,16 @@ dialog section button:has(.thumb){min-height:60px}
  :is(.comparison-cpu,.comparison-gpu) .swap-models{top:13%}
  .measure{font-size:13px}
 }
+
+.hardware-photo.portrait{margin:auto}
+.photo-example{display:block;color:#546879;font-size:12px;line-height:1.35;text-align:center;overflow-wrap:anywhere;padding:5px 25px}
+.product [data-zoom]:has(.photo-example):after{bottom:36px}
+.hardware-photo.thumb{border-radius:4px}
+.row a .hardware-photo{width:32px;height:30px}
+@media(max-width:600px){
+ .photo-example{font-size:11px;padding:4px}
+ .row a .hardware-photo{width:22px;height:24px}
+}
+.product [data-zoom]:has(.hardware-photo){display:block;white-space:normal;min-width:0}
+.product [data-zoom] .photo-example{width:100%;margin:0;white-space:normal;font-weight:400}
+.hardware-photo.portrait[src$="/sd-8-gen-2-social"]{object-fit:cover}

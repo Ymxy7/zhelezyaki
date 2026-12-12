@@ -239,6 +239,19 @@ function tabs(){
 function options(){
  return pairs[type].map((n,i)=>`<button class="select" data-slot="${i}"><span>${esc(n?shortName(type,n):'Выберите модель '+(i+1))}</span>${icon('down')}</button>`).join('<button class="vs" title="Поменять местами" data-swap>VS</button>')
 }
+function hardwareImage(category,name){
+ if(typeof hardwareImages==='undefined')return null
+ const ref=hardwareImages.pics[category]?.[name]
+ return ref?{...hardwareImages.assets[ref[0]],example:ref[1]}:null
+}
+function devicePhoto(category,name,format='thumb'){
+ if(category==='smartphone')return phonePhoto(name,format)
+ const photo=hardwareImage(category,name)
+ if(!photo||format==='thumb'&&(photo.example||photo.label==='Notebookcheck'))return ''
+ const label=photo.example?'Пример · '+photo.example:name
+ const img='<img class="phone-photo hardware-photo '+format+'" src="'+esc(photo.url)+'" data-category="'+category+'" alt="'+esc(label)+'" referrerpolicy="no-referrer" decoding="async" loading="'+(format==='thumb'?'lazy':'eager')+'">'
+ return img+(photo.example?'<small class="photo-example">'+esc(label)+'</small>':'')
+}
 function phonePhoto(name,format='thumb'){
  const paths=typeof phoneImages==='undefined'?null:phoneImages[name]
  if(!paths)return ''
@@ -256,12 +269,12 @@ document.addEventListener('error',event=>{
   return
  }
  const zoom=image.closest('[data-zoom]')
- if(zoom)zoom.replaceWith(document.createRange().createContextualFragment(deviceArt('smartphone')))
+ if(zoom)zoom.replaceWith(document.createRange().createContextualFragment(deviceArt(image.dataset.category||'smartphone',zoom.dataset.zoom)))
  else if(image.closest('#photo-viewer'))image.replaceWith('Изображение недоступно')
  else image.remove()
 },true)
 function itemIcon(category,name){
- return category==='smartphone'&&phonePhoto(name)||icon(category)
+ return devicePhoto(category,name)||icon(category)
 }
 const viewer=$('#photo-viewer')
 viewer.onclick=event=>{
@@ -272,10 +285,12 @@ viewer.onclick=event=>{
 viewer.onclose=()=>viewer.replaceChildren()
 function showPhoto(name){
  const credit=typeof photoCredits==='undefined'?null:photoCredits[name]
- const options=pairs.smartphone.filter(n=>phoneImages[n])
- const tabs=options.length>1?'<div class="photo-tabs">'+options.map(n=>'<button data-photo="'+esc(n)+'" aria-pressed="'+(name===n)+'">'+esc(shortName('smartphone',n))+'</button>').join('')+'</div>':''
+ const photo=hardwareImage(type,name)
+ const options=pairs[type].filter(n=>type==='smartphone'?phoneImages[n]:hardwareImage(type,n))
+ const source=photo?'<small><a target="_blank" rel="noopener" href="'+esc(photo.source)+'">'+esc(photo.label)+' ↗</a>'+(photo.author?' · '+esc(photo.author)+' · '+(photo.licenseUrl?.startsWith('http')?'<a target="_blank" rel="noopener" href="'+esc(photo.licenseUrl)+'">'+esc(photo.license)+'</a>':esc(photo.license)):'')+'</small>':''
+ const tabs=options.length>1?'<div class="photo-tabs">'+options.map(n=>'<button data-photo="'+esc(n)+'" aria-pressed="'+(name===n)+'">'+esc(shortName(type,n))+'</button>').join('')+'</div>':''
  const author=credit?'<small><a target="_blank" rel="noopener" href="'+esc(credit[0])+'">Wikimedia Commons · '+esc(credit[1])+'</a> · '+(credit[3]?.startsWith('http')?'<a target="_blank" rel="noopener" href="'+esc(credit[3])+'">'+esc(credit[2])+'</a>':esc(credit[2]))+'</small>':''
- viewer.innerHTML='<div class="line"><strong>'+esc(shortName('smartphone',name))+'</strong><button aria-label="Закрыть">×</button></div>'+phonePhoto(name,'zoomed')+tabs+author
+ viewer.innerHTML='<div class="line"><strong>'+esc(shortName(type,name))+'</strong><button aria-label="Закрыть">×</button></div>'+devicePhoto(type,name,'zoomed')+tabs+(source||author)
  if(!viewer.open)viewer.showModal()
 }
 const highlights=[
@@ -425,7 +440,7 @@ function compareCards(models,specs){
  const stats=['Ядра','Техпроцесс','iGPU'].filter(k=>specs.some(s=>s[k]&&s[k].length<24))
  const cards=models.map((model,i)=>{
   const s=specs[i]
-  const photo=type==='smartphone'&&phonePhoto(model,'portrait')
+  const photo=devicePhoto(type,model,'portrait')
   const config=(type==='smartphone'?[s.SoC]:hardwareSections[type]?[s.Архитектура,s.Тип||s.Сегмент]:[]).filter(v=>v&&v.length<55)
   const title=esc(shortName(type,model))
   return `<div class="product">
@@ -536,7 +551,7 @@ function deviceRanking(category){
     const text=byName?year(parts[category][n])||'—':label==='Год выпуска'?value:
      typeof value==='string'?value:unit==='ГБ'&&value<1?Math.round(value*1024)+' МБ':
      value.toLocaleString('ru')+(unit?' '+unit:'')
-    return `<div class="row"><span>${i+1}</span><a href="#${category}/${encode(n)}">${category==='smartphone'?phonePhoto(n):''}${esc(name)}</a>
+    return `<div class="row"><span>${i+1}</span><a href="#${category}/${encode(n)}">${devicePhoto(category,n)}${esc(name)}</a>
     <span>${label==='Общий рейтинг'&&ratings[n].estimated?'≈ ':''}${esc(text)}</span><button aria-label="Сравнить ${esc(name)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`
    }).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
    (list.length>shown?'<button class="more" data-rank-more>Показать ещё</button>':'')
@@ -588,7 +603,7 @@ function ranking(){
  const filtered=list.map(([gpu,fps],i)=>({gpu,fps,rank:i+1})).filter(x=>score(norm(x.gpu),norm(parts.gpu[x.gpu]?.Разработчик??'')))
  if(ascending)filtered.reverse()
  $('#rows').innerHTML=filtered.slice(0,limit).map(({gpu,fps,rank})=>`
- <div class="row"><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${esc(shortName("gpu",gpu))}</a>
+ <div class="row"><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${devicePhoto("gpu",gpu)}${esc(shortName("gpu",gpu))}</a>
  <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div>${predictions?.[gpu]?`<b title="Прогноз по рейтингу">≈${fps}</b>`:`<a href="${esc(fpsSource(alternateSources?.[gpu]??current))}" target="_blank" rel="noopener" title="${esc(alternateSources?.[gpu]?.note??'Открыть источник FPS')}">${esc(fps)}${alternateSources?.[gpu]?.note?'*':''}</a>`}</div>
  <button title="Сравнить с другой видеокартой" aria-label="Сравнить ${esc(gpu)}" data-add="${esc(gpu)}">${icon('swap')}</button></div>`).join('')+(filtered.length>limit?'<button class="more" data-more>Показать ещё</button>':'')||'<p class="empty">В этой игре модель не найдена</p>'
  }
@@ -867,7 +882,7 @@ function details(models){
    Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения')
  const row=(key,values)=>`<tr class="spec-row${values.length===2&&(type==='smartphone'||values.every(Boolean))&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
  const sections=(type!=='soc'?Object.keys(groups):['Общие сведения',...Object.keys(specSections).slice(1),'Связь и передача данных','Программное обеспечение','Технологии','Источники']).filter(group=>groups[group]?.length)
- const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${type==="smartphone"?phonePhoto(n):""}${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
+ const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${devicePhoto(type,n)}${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
  ${sections.map((group,index)=>
   `<tbody id="group-${index}"><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>type==='smartphone'?phoneSpecValue(spec,key):spec[key]))).join('')}</tbody>`).join('')}</table>`
@@ -1096,6 +1111,7 @@ main.onclick=e=>{
 }
 window.onhashchange=route
 route()
+
 
 
 
