@@ -607,6 +607,42 @@ const specSections={
  'Питание':/ёмкость|аккумулятор|заряд|battery|charging/i,
  'Корпус и размеры':/вес|габариты|размер|корпуса|материал|разъём|защит|weight|dimension/i
 }
+const phoneSpecSections={
+ 'Общие сведения':['Дата выхода','Производитель'],
+ 'Экран':['Размер экрана','Тип дисплея','Частота обновления экрана','Разрешение экрана'],
+ 'Производительность':['SoC','GPU','Ядра CPU','Geekbench 6 · одно ядро','Geekbench 6 · все ядра'],
+ 'Память':['Встроенная память','Тип встроенной памяти','ОЗУ','Тип ОЗУ','Наличие слота для карт памяти'],
+ 'Камеры':['Основная камера','Сверхширокоугольная камера','Перископическая камера','Телекамера','Фронтальная камера'],
+ 'Аккумулятор и зарядка':['Ёмкость','Тип аккумулятора','Проводная зарядка','Беспроводная зарядка'],
+ 'Корпус и размеры':['Габариты','Вес','Защита'],
+ 'Связь и передача данных':['Wi-Fi','Bluetooth','USB'],
+ 'Программное обеспечение':['ОС при выпуске','ОС','Последняя подтверждённая ОС']
+}
+const phoneSpecAliases={
+ 'Производитель':'Разработчик',
+ 'Размер экрана':'Экран',
+ 'Разрешение экрана':'Разрешение',
+ 'Ёмкость':'Аккумулятор',
+ 'Наличие слота для карт памяти':'Карта памяти'
+}
+function phoneSpecValue(spec,key){
+ const value=spec[key]||spec[phoneSpecAliases[key]]
+ if(key==='Ёмкость')return value?.replace(/mAh|мА[·⋅]?ч/gi,'mA·h')
+ if(key==='Размер экрана'&&/^\d+[.,]?\d*$/.test(value))return value+' ″'
+ if(key==='Наличие слота для карт памяти'){
+  if(value)return value
+  if(/карта памяти|microSD/i.test(spec.Слоты))return spec.Слоты.split(',').find(part=>/карта памяти|microSD/i.test(part))?.trim()
+ }
+ if(key==='Телекамера'&&value&&spec['Перископическая камера']){
+  const zoom=text=>text.match(/\d+(?:[.,]\d+)?×/)?.[0]
+  if(zoom(value)&&zoom(value)===zoom(spec['Перископическая камера']))return undefined
+ }
+ if(key==='Основная камера'&&value&&spec['Сенсор основной камеры']&&!value.includes(spec['Сенсор основной камеры'])){
+  const [resolution,...other]=value.split(' · ')
+  return [resolution,spec['Сенсор основной камеры'],...other].join(' · ')
+ }
+ return value
+}
 function displaySpec(key,value){
  if(!/^(Дата|Год) выхода$/.test(key)||!/^\d{4}-\d{2}-\d{2}$/.test(value))return value
  const [year,month,day]=value.split('-').map(Number)
@@ -705,24 +741,22 @@ function details(models){
  const keys=[...new Set(specs.flatMap(Object.keys))].filter(key=>
   ![...hiddenPhoneFields,'Модель смартфона','Название Xiaomi','Название Samsung','Название Huawei','Процессор в Geekbench 7'].includes(key)&&(sharedGeekbench7||!key.includes('Geekbench 7')))
  const properties=type==='soc'?keys.filter(k=>!/^\d+ .+ GHz /.test(k)):type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
- const groups=Object.groupBy(properties,key=>{
-  if(type==='smartphone'&&!/^Источник/i.test(key)){
-   if(/^(ОС|ОС при выпуске|Android|OS|Оболочка|Версия ОС|Обновления)/i.test(key))return 'Программное обеспечение'
-   if(/^(Wi-Fi|WLAN|USB|Bluetooth|GPS|NFC|SIM|5G|4G|3G|2G|Связь|Сети|Навигация|Радио|Radio|Infrared|eSIM)/i.test(key))return 'Связь и передача данных'
-  }
+ const groups=type==='smartphone'
+  ? {...phoneSpecSections,'Источники':properties.filter(key=>specSections.Источники.test(key))}
+  : Object.groupBy(properties,key=>{
   if(type==='gpu'&&key==='Видеовыходы')return 'Корпус и размеры'
   if(type==='gpu'&&/^(OpenGL|OpenCL|Shader Model|Прочее|DirectX|Vulkan)$/i.test(key))return 'Технологии'
   if(type==='gpu'&&/памят|пропускная способность/i.test(key))return 'Память'
   return Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения'
  })
  if(type==='gpu')delete groups.Экран
- const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
- const sections=['Общие сведения',...Object.keys(specSections).slice(1),'Связь и передача данных','Программное обеспечение','Технологии','Источники'].filter(group=>Object.hasOwn(groups,group))
- const sectionName=group=>type==='smartphone'?({'Питание':'Аккумулятор и зарядка','Процессор и графика':'Производительность'}[group]??group):type==='gpu'?({'Память':'Видеопамять','Корпус и размеры':'Корпус'}[group]??group):group
+ const row=(key,values)=>`<tr class="spec-row${values.length===2&&(type==='smartphone'||values.every(Boolean))&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
+ const sections=(type==='smartphone'?Object.keys(groups):['Общие сведения',...Object.keys(specSections).slice(1),'Связь и передача данных','Программное обеспечение','Технологии','Источники']).filter(group=>groups[group]?.length)
+ const sectionName=group=>type==='gpu'?({'Память':'Видеопамять','Корпус и размеры':'Корпус'}[group]??group):group
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${type==="smartphone"?phonePhoto(n):""}${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
  ${sections.map((group,index)=>
   `<tbody id="group-${index}"><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(sectionName(group))}</th></tr>
-  ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
+  ${groups[group].map(key=>row(key,specs.map(spec=>type==='smartphone'?phoneSpecValue(spec,key):spec[key]))).join('')}</tbody>`).join('')}</table>`
  const priority=t=>t.base?-3:t.estimate?-2:t.predictions?1-Object.keys(t.predictions).length:t.direct?3:2
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
