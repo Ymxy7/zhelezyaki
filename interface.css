@@ -188,3 +188,87 @@ h2.heading{flex-direction:row;align-items:center}
  .product{overflow:hidden}
  .catalog-tools select,.device-ranking .tools select{width:100%}
 }
+/* Device imagery and comparison navigation */
+:root{--a:#078477;--b:#3264c5;--bg:#f4f6f8;--line:#e1e6eb}
+header{background:#12354c}
+header .top{gap:2.5%}
+#search{background:#fff;color:#405767;justify-content:space-between;font-size:14px;gap:12px;padding:10px 14px}
+#search:hover{background:#e8f6f4}
+#search kbd{margin-left:10px}
+header #categories a{font-weight:600}
+.section-links>strong{font-size:13px;font-weight:600;color:#597081;padding:8px 10px 14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.section-links .sub-link{padding-block:9px;position:relative}
+.section-links .sub-link:before{content:"";position:absolute;left:8px;width:4px;height:4px;border-radius:50%;background:#a5b6c3}
+.section-links .sub-link.selected:before{background:var(--a)}
+.comparison .section-links{box-shadow:none;border-radius:12px}
+.comparison .compare-intro h1{text-align:left;font-size:clamp(22px,2.1vw,30px);margin-bottom:18px}
+.comparison .products{border:1px solid var(--line);border-radius:14px;overflow:hidden;gap:0;background:#fff}
+.products .product{border-radius:0;border:0;box-shadow:none;padding:20px;align-items:center;text-align:center;border-bottom:3px solid var(--accent)}
+.products .product+.product,.products .product:last-child{border-left:1px solid var(--line)}
+.product-name{font-size:19px;font-weight:650;justify-content:center;max-width:100%}
+.product-name:hover{text-decoration:underline;text-underline-offset:4px}
+.product .configuration{margin-left:0;text-align:center}
+.configuration{color:var(--muted);font-size:13px;overflow-wrap:anywhere;line-height:1.55;max-width:100%}
+.facts b{font-size:16px}
+.product .facts{margin-top:auto}
+.products .swap-models{top:44%}
+.phone-photo{display:block;flex:none;object-fit:contain;background:white}
+.thumb{height:42px;width:36px}
+dialog section button:has(.thumb){min-height:60px}
+.catalog-item .thumb{width:64px;height:78px}
+.catalog-item:has(.thumb)>a{gap:16px}
+.device-ranking .thumb{width:30px;height:37px}
+.product [data-zoom]{cursor:zoom-in;position:relative;width:100%;padding:0 10px;overflow:hidden}
+.product [data-zoom]:after{content:"+";display:grid;place-items:center;position:absolute;bottom:2px;right:4px;border:1px solid #d5e0e6;border-radius:50%;background:white;color:#395b72;font-size:19px;font-weight:400;width:28px;height:28px}
+.portrait{height:205px;width:100%;max-width:340px}
+[data-zoom]:hover .portrait{transform:scale(1.035)}
+#photo-viewer{padding:18px;width:min(92vw,820px);max-height:92dvh;top:50%;left:50%;margin:0;transform:translate(-50%,-50%)}
+#photo-viewer .line{gap:20px}
+#photo-viewer button{font-size:28px;width:40px;height:40px;flex-shrink:0}
+.zoomed{width:100%;height:min(68dvh,640px);margin:14px auto}
+.summary-panel.phones-panel{background:white;color:var(--ink);border:1px solid var(--line);padding:22px;border-radius:12px}
+.phones-panel .summary-bar .track{background:#e7edf2}
+.phones-panel small,.phones-panel a{color:#53687d}
+.phones-panel a{color:#166aa3}
+.phone-stats>div+div,#bodies{border-color:var(--line)}
+.phones-panel .handset{border-color:var(--accent,var(--a))}
+.phones-panel .handset-1{--accent:var(--b)}
+.phones-panel .handset strong{color:var(--accent,var(--a))}
+.phones-panel .body-modes{padding:4px;background:#edf2f6;border-radius:9px}
+.body-modes button{background:transparent;color:#4b6172}
+.body-modes button[aria-pressed=true]{color:#056e66;box-shadow:0 1px 5px #19344f1a}
+.phones-panel .body-delta span{background:#edf4f7;color:#213e52}
+.body-stage{border-radius:10px}
+.spec-grid .spec-group th{background:#e6edf2;color:#23455b;padding-block:14px}
+.spec-grid .spec-row td,.spec-grid .spec-row th{padding-block:12px}
+.spec-grid .spec-row:hover td,.spec-grid .spec-row:hover th{box-shadow:inset 0 0 0 100vh #13887908}
+@media(min-width:1021px){
+ .comparison{grid-template-columns:220px minmax(0,1fr)}
+ .comparison .crumb{margin-block:18px}
+ .comparison .section-links{top:14px}
+}
+@media(max-width:1120px){
+ #search kbd{display:none}
+}
+@media(max-width:1020px){
+ .section-links>strong{display:none}
+ .comparison .compare-intro h1{text-align:center}
+}
+@media(max-width:700px){
+ #search span{display:none}
+ #search{padding:11px}
+ .products .product{padding:14px 7px 12px;gap:10px}
+ .product-name{font-size:15px;line-height:1.3}
+ .product .configuration{font-size:11px}
+ .facts b{font-size:13px}
+ .portrait{height:clamp(106px,35vw,180px)}
+ .product [data-zoom]{padding:0 4px}
+ .products .swap-models{top:25%;width:30px;height:30px}
+ .product [data-zoom]:after{width:20px;height:20px;font-size:16px;right:0}
+ .comparison .compare-intro h1{font-size:19px}
+ .catalog-item .thumb{width:44px;height:64px}
+ .catalog-item:has(.thumb)>a{gap:10px}
+ .summary-panel.phones-panel{padding:14px}
+ #photo-viewer{height:auto}
+ .device-ranking .thumb{width:23px}
+}

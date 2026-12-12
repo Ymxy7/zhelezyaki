@@ -5,12 +5,13 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Железяки — сравнение комплектующих</title>
 <link rel="stylesheet" href="style.css?v=games-3">
-<link rel="preload" as="script" href="app.js?v=view-1">
+<link rel="preload" as="script" href="app.js?v=photos-1">
+<script defer src="phone-images.js?v=photos-1"></script>
 <script defer src="phone-names.js"></script>
 <script defer src='phone-panel.js'></script>
-<script defer src="fps-predict.js?v=view-1"></script>
-<script defer src="loader.js?v=view-1"></script>
-<link rel="stylesheet" href="interface.css?v=view-1">
+<script defer src="fps-predict.js?v=photos-1"></script>
+<script defer src="loader.js?v=photos-1"></script>
+<link rel="stylesheet" href="interface.css?v=photos-1">
 </head>
 <body>
 <header><div class="wrap top">
@@ -20,9 +21,10 @@
 <button id="menu" aria-label="Разделы сайта" aria-expanded="false" aria-controls="categories"><i></i></button>
 </div></header>
 <main class="wrap"></main>
-<footer class="wrap">Данные: архив Chaynikam.info, <a href="https://github.com/GetTechAPI/TechAPI">TechAPI</a>, <a href="https://opengpubenchmarks.com/">Open GPU Benchmarks</a> и <a href="https://github.com/emilioagustin83/pc-game-fps-dataset">PCGameBenchmarks FPS Dataset</a>. Замеры и прогнозы подписаны в рейтингах.</footer>
+<footer class="wrap">Данные: архив Chaynikam.info, <a href="https://github.com/GetTechAPI/TechAPI">TechAPI</a>, <a href="https://opengpubenchmarks.com/">Open GPU Benchmarks</a> и <a href="https://github.com/emilioagustin83/pc-game-fps-dataset">PCGameBenchmarks FPS Dataset</a>. Замеры и прогнозы подписаны в рейтингах. · Фото устройств — <a href="https://www.gsmarena.com/">GSMArena</a> и <a href="https://phonedb.net/">PhoneDB</a></footer>
 <dialog aria-labelledby="picker-title"><div class="line"><strong id="picker-title"></strong><button id="close" aria-label="Закрыть" autofocus>×</button></div>
 <input type="search" placeholder="Начните вводить название…" aria-label="Поиск"><section></section></dialog>
+<dialog id="photo-viewer" aria-label="Фото смартфона"></dialog>
 </body></html>
 
 
