@@ -23,7 +23,7 @@ async function startCatalog(){
  }catch(error){
   await loadScript('data.js?v=games-1')
  }
- await loadScript('app.js?v=gallery-2')
+ await loadScript('app.js?v=rank-3')
 }
 startCatalog().catch(()=>{
  document.querySelector('main').textContent='Не удалось загрузить каталог. Обновите страницу.'

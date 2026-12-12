@@ -321,3 +321,8 @@ dialog section button:has(.thumb){min-height:60px}
   .comparison-smartphone .products>.product:not(.add-product),.comparison-smartphone .products>.add-product{grid-row:1/span 6}
  }
 }
+.rank-sort{display:flex;align-items:stretch;gap:6px;max-width:100%;min-width:0}
+.device-ranking .rank-sort select{flex:1;min-width:0;width:auto}
+#rank-order{font-size:21px;padding:0;width:44px;min-height:44px;flex:none;justify-content:center;color:var(--green)}
+#rank-order:hover{background:var(--soft)}
+@media(max-width:700px){.rank-sort{width:100%}}

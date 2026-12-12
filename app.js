@@ -326,40 +326,106 @@ function home(){
  if(type==='gpu')ranking()
  else deviceRanking(type)
 }
+const rankingPreferences={}
 function deviceRanking(category){
  const {catalogEntries}=searchIndex(category)
+ const entries=catalogEntries.filter(entry=>entry.c===category)
+ const number=v=>parseFloat(String(v).replace(',','.'))
+ const year=s=>{
+  const y=Number(String(s['Дата выхода']||s['Год выхода']).match(/\b(?:19|20)\d{2}\b/)?.[0])
+  return y<=new Date().getFullYear()?y:NaN
+ }
+ const frequency=v=>number(v)*(/MHz|МГц/i.test(v)?0.001:1)
+ const memory=v=>Math.max(...Array.from(String(v).matchAll(/([\d.,]+)\s*(GB|ГБ|МБ|MB|ТБ|TB)/gi),
+  ([,size,unit])=>number(size)*(/^[TТ]/i.test(unit)?1024:/^[MМ]/i.test(unit)?1/1024:1)))
+ const process=['Техпроцесс',s=>/^([\d.,]+)\s*nm$/i.test(s.Техпроцесс)?number(s.Техпроцесс):NaN,'нм',true]
+ const common=[
+  ['Год выпуска',year],
+  ['Название',(s,e)=>e.label,'',true],
+  ['Производитель',s=>s.Разработчик,'',true]
+ ]
  const settings={
-  cpu:['Рейтинг процессоров',[['Ядра','Ядра'],['Потоки','Потоки']]],
-  smartphone:['Рейтинг смартфонов',[['Geekbench 6 · все ядра','Geekbench 6 · все ядра'],['Geekbench 6 · одно ядро','Geekbench 6 · одно ядро']]],
-  soc:['Рейтинг SoC',[['Техпроцесс, нм','Техпроцесс',true],['Ядра CPU','Ядра']]]
+  cpu:['Рейтинг процессоров',[
+   ['Ядра',s=>number(s.Ядра)],['Потоки',s=>number(s.Потоки)],
+   ['Базовая частота',s=>frequency(s['Базовая частота']),'ГГц'],
+   ['Частота Boost',s=>Math.max(...['Частота Boost','Turbo Boost','Turbo Core'].map(k=>frequency(s[k])).filter(Number.isFinite)),'ГГц'],
+   ['Кэш L3',s=>number(s['Кэш L3']??NaN)||number(s['Кэш L3, КБ']??s['L3 Cache, Кb'])/1024,'МБ'],
+   ['TDP',s=>number(s.TDP),'Вт',true],process,
+   ['Сокет',s=>s.Сокет,'',true],['Архитектура',s=>s.Архитектура,'',true]
+  ]],
+  smartphone:['Рейтинг смартфонов',[
+   ...[6,7].flatMap(version=>['все ядра','одно ядро'].map(mode=>{
+    const key='Geekbench '+version+' · '+mode
+    return [key,s=>number(s[key])]
+   })),
+   ['Ёмкость аккумулятора',s=>number(s.Аккумулятор),'мА·ч'],
+   ['Проводная зарядка',s=>number(s['Проводная зарядка']),'Вт'],
+   ['ОЗУ · максимум',s=>memory(s.ОЗУ),'ГБ'],
+   ['Накопитель · максимум',(s,e)=>memory(e.n==='Acer Liquid M220'?s['Встроенная память']?.replace(' / 2208 ГБ',''):s['Встроенная память']),'ГБ'],
+   ['Диагональ экрана',s=>number(s.Экран),'″'],
+   ['Частота обновления',s=>s['Частота обновления экрана']==='1440 Гц'?NaN:number(s['Частота обновления экрана']),'Гц'],
+   ['Основная камера',s=>number(s['Основная камера']),'Мп'],
+   ['Фронтальная камера',s=>number(s['Фронтальная камера']),'Мп'],
+   ['Вес',s=>number(s.Вес),'г',true]
+  ]],
+  soc:['Рейтинг SoC',[process,['Ядра CPU',s=>number(s.Ядра)],
+   ['Встроенная графика',s=>s.iGPU,'',true],
+   ['Частота графики',s=>number(s.Частота),'МГц'],
+   ['Частота памяти',s=>number(s['Частота памяти']),'МГц'],
+   ['Шейдерные блоки',s=>number(s.Shaders)],
+   ['FP32',s=>number(s['FLOPS (FP32)']),'GFLOPS']
+  ]]
  }
  const [title,metrics]=settings[category]
- if(processorRatings[category])metrics.unshift(['Общий рейтинг','rating'])
+ const ratings=processorRatings[category]
+ if(ratings)metrics.unshift(['Общий рейтинг',(s,e)=>ratings[e.n]?.points])
+ metrics.push(...common)
+ const pref=rankingPreferences[category]??={index:0,asc:!!metrics[0][3]}
  $('#ranking').innerHTML=`<h2 class="heading">${icon('chart')}${title}</h2>
  <div class="box device-ranking"><div class="tools">
  <input id="rank-filter" type="search" placeholder="Найти модель" aria-label="Найти модель">
- <select class="select" id="rank-metric" aria-label="Критерий рейтинга">${metrics.map(([label],i)=>`<option value="${i}">${label}</option>`).join('')}</select>
+ <div class="rank-sort"><select class="select" id="rank-metric" aria-label="Критерий рейтинга">${metrics.map(([label],i)=>`<option value="${i}">${label}</option>`).join('')}</select>
+ <button class="select" id="rank-order"></button></div>
  </div><div id="device-ranks"></div></div>`
- const filterInput=$('#rank-filter'),metricInput=$('#rank-metric'),rows=$('#device-ranks')
- let shown=12
- function render(){
-  const [label,field,smallerFirst]=metrics[Number(metricInput.value)]
-  const search=queryScore(filterInput.value)
-  const ranked=catalogEntries.filter(entry=>entry.c===category&&(search(entry.key,entry.vendor)||search(norm(entry.label),entry.vendor)))
-   .map(entry=>{
-    const raw=field==='rating'?processorRatings[category][entry.n]?.points:parts[category][entry.n][field]
-    return {...entry,value:smallerFirst&&!/^[\d.]+\s*nm$/i.test(raw??'')?NaN:parseFloat(raw)}
-   }).filter(entry=>Number.isFinite(entry.value)&&entry.value>0)
-   .sort((a,b)=>(smallerFirst?a.value-b.value:b.value-a.value)||a.label.localeCompare(b.label,'ru'))
-  rows.innerHTML=`<div class="row head"><span>№</span><span>Модель</span><span>${label}</span><span></span></div>`+
-   (ranked.slice(0,shown).map(({n,label,value},i)=>`<div class="row"><span>${i+1}</span><a href="#${category}/${encode(n)}">${category==='smartphone'?phonePhoto(n):''}${esc(label)}</a>
-   <span>${field==='rating'&&processorRatings[category][n].estimated?'≈ ':''}${value.toLocaleString('ru')}${smallerFirst?' нм':''}</span><button aria-label="Сравнить ${esc(label)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
-   (ranked.length>shown?'<button class="more" data-rank-more>Показать ещё</button>':'')
+ const filterInput=$('#rank-filter'),metricInput=$('#rank-metric'),rows=$('#device-ranks'),order=$('#rank-order')
+ metricInput.value=pref.index
+ const compare=new Intl.Collator('ru',{numeric:true,sensitivity:'base'}).compare
+ let shown=12,ranked
+ function sortRows(){
+  const [,read]=metrics[pref.index]
+  order.textContent=pref.asc?'↑':'↓'
+  order.title=order.ariaLabel=pref.asc?'По возрастанию. Сортировать по убыванию':'По убыванию. Сортировать по возрастанию'
+  ranked=[]
+  for(const entry of entries){
+   const value=read(parts[category][entry.n],entry)
+   if(typeof value==='string'?value.trim()&&!/^(?:—|-|нет данных|unknown|n\/a)$/i.test(value):Number.isFinite(value)&&value>0)ranked.push({entry,value})
+  }
+  ranked.sort((a,b)=>(pref.asc?1:-1)*(typeof a.value==='string'?compare(a.value,b.value):a.value-b.value)||compare(a.entry.label,b.entry.label))
+  shown=12
+  render()
  }
- filterInput.oninput=metricInput.onchange=()=>{shown=12;render()}
+ function render(){
+  const [label,,unit]=metrics[pref.index]
+  const search=queryScore(filterInput.value)
+  const list=filterInput.value.trim()?ranked.filter(({entry:e})=>search(e.key,e.vendor)||search(norm(e.label),e.vendor)):ranked
+  const byName=label==='Название'
+  rows.innerHTML=`<div class="row head"><span>№</span><span>Модель</span><span>${byName?'Год выпуска':label}</span><span></span></div>`+
+   (list.slice(0,shown).map(({entry:{n,label:name},value},i)=>{
+    const text=byName?year(parts[category][n])||'—':label==='Год выпуска'?value:
+     typeof value==='string'?value:unit==='ГБ'&&value<1?Math.round(value*1024)+' МБ':
+     value.toLocaleString('ru')+(unit?' '+unit:'')
+    return `<div class="row"><span>${i+1}</span><a href="#${category}/${encode(n)}">${category==='smartphone'?phonePhoto(n):''}${esc(name)}</a>
+    <span>${label==='Общий рейтинг'&&ratings[n].estimated?'≈ ':''}${esc(text)}</span><button aria-label="Сравнить ${esc(name)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`
+   }).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
+   (list.length>shown?'<button class="more" data-rank-more>Показать ещё</button>':'')
+ }
+ filterInput.oninput=()=>{shown=12;render()}
+ metricInput.onchange=()=>{pref.index=Number(metricInput.value);pref.asc=!!metrics[pref.index][3];sortRows()}
+ order.onclick=()=>{pref.asc=!pref.asc;sortRows()}
  rows.onclick=e=>{if(e.target.closest('[data-rank-more]')){shown+=30;render()}}
- render()
+ sortRows()
 }
+
 const fpsMethod='<details class="fps-method"><summary>≈ Прогноз FPS по рейтингу</summary>Если в игре есть только прогнозы PCGameBenchmarks, берём промежуточное значение между двумя ближайшими картами по баллам. Для недостающих пресетов пересчитываем эту оценку из High 1920 x 1080 по медианным соотношениям FPS в тестах Notebookcheck. Это ориентир, точность зависит от игры. В остальных случаях используем замеры. Для одного разрешения и пресета берём от 3 до 7 ближайших по рейтингу карт с замерами из одного источника. Учитываем, как меняется FPS с ростом баллов, и берём медиану оценок. Прогноз не учитывает конкретный процессор, нехватку видеопамяти и совместимость игры. Запуск не гарантирован.</details>'
 let showPredictions=true
 function extendTest(entry,test,models){
