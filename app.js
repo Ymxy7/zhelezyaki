@@ -346,18 +346,41 @@ function comparisonSummary(models,specs){
  return rows.length?`<div class="summary-panel">${rows.slice(0,2).join('')}</div>`:''
 }
 function gpuSummary(models){
- const scores=models.map(model=>typeof gpuScores==='undefined'?undefined:gpuScores[model])
+ let scores=models.map(model=>typeof gpuScores==='undefined'?undefined:gpuScores[model])
+ let title='Общий рейтинг быстродействия',source='Архив Chaynikam.info'
+ if(!scores.every(s=>s?.points)){
+  const marks=models.map(n=>typeof gpuMarks==='undefined'?undefined:gpuMarks[n])
+  const peak=models.map(n=>{
+   const spec=parts.gpu[n]
+   const value=spec.FP32?.match(/^([\d.,]+) ([MGT])FLOPS$/i)
+   if(!value)return
+   const points=Number(value[1].replaceAll(',',''))*({M:0.001,G:1,T:1000})[value[2].toUpperCase()]
+   const url=spec['Источник FP32']||spec['Источник сверки AMD']||spec['Источник характеристик']||Object.values(spec).find(v=>/^https?:/.test(v))
+   return {points:Math.round(points*100)/100,url}
+  })
+  if(marks.every(Boolean)||!scores.some(Boolean)&&marks.some(Boolean)&&!peak.every(s=>s?.points)){
+   title='PassMark G3D Mark'
+   source='Архив G3D Mark · 2022 г.'
+   scores=marks.map(points=>points?{points,url:'https://github.com/gradedSystem/GPU_Price_Specs/blob/main/GPU_benchmarks_v7.csv'}:undefined)
+  }else if(peak.every(s=>s?.points&&s.url)){
+   title='Теоретическая производительность FP32'
+   source='1 балл = 1 GFLOPS · Расчётный пик, не игровой тест'
+   scores=peak
+  }
+ }
  const max=Math.max(0,...scores.map(score=>score?.points??0))
  const comparable=scores.every(score=>score?.points>0)
+ const units=new Intl.PluralRules('ru')
  const rows=models.map((model,i)=>{
   const score=scores[i]
+  const unit=score&&({one:'балл',few:'балла',many:'баллов',other:'балла'})[units.select(score.points)]
   return `<div class="summary-bar model-${i}"><span>${esc(shortName('gpu',model))}</span>
    <div class="track"><div style="width:${comparable?100*score.points/max:0}%"></div></div>
-   ${score?`<a href="${esc(score.url)}" target="_blank" rel="noopener">${score.points.toLocaleString('ru')} баллов${comparable?` <small>(${(100*score.points/max).toLocaleString('ru',{maximumFractionDigits:2})}%)</small>`:''}</a>`:'<b>Нет данных</b>'}</div>`
+   ${score?`<a href="${esc(score.url)}" target="_blank" rel="noopener">${score.points.toLocaleString('ru')} ${unit}${comparable?` <small>(${(100*score.points/max).toLocaleString('ru',{maximumFractionDigits:2})}%)</small>`:''}</a>`:'<b>Нет данных</b>'}</div>`
  }).join('')
  return `<div class="summary-panel gpu-summary">
-  <strong>Общий рейтинг быстродействия</strong><div>${rows}</div>
-  <small>Архив Chaynikam.info${comparable?' · 100% соответствует лучшему результату в паре':''}</small>
+  <strong>${title}</strong><div>${rows}</div>
+  <small>${source}${comparable?' · 100% соответствует лучшему результату в паре':''}</small>
  </div>`
 }
 const specSections={
