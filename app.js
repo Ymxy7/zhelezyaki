@@ -199,6 +199,7 @@ function deviceRanking(category){
   soc:['Рейтинг SoC',[['Техпроцесс, нм','Техпроцесс',true],['Ядра CPU','Ядра']]]
  }
  const [title,metrics]=settings[category]
+ if(processorRatings[category])metrics.unshift(['Общий рейтинг','rating'])
  $('#ranking').innerHTML=`<h2 class="heading">${icon('chart')}${title}</h2>
  <div class="box device-ranking"><div class="tools">
  <input id="rank-filter" type="search" placeholder="Найти модель" aria-label="Найти модель">
@@ -211,13 +212,13 @@ function deviceRanking(category){
   const search=queryScore(filterInput.value)
   const ranked=catalogEntries.filter(entry=>entry.c===category&&(search(entry.key,entry.vendor)||search(norm(entry.label),entry.vendor)))
    .map(entry=>{
-    const raw=parts[category][entry.n][field]
+    const raw=field==='rating'?processorRatings[category][entry.n]?.points:parts[category][entry.n][field]
     return {...entry,value:smallerFirst&&!/^[\d.]+\s*nm$/i.test(raw??'')?NaN:parseFloat(raw)}
    }).filter(entry=>Number.isFinite(entry.value)&&entry.value>0)
    .sort((a,b)=>(smallerFirst?a.value-b.value:b.value-a.value)||a.label.localeCompare(b.label,'ru'))
   rows.innerHTML=`<div class="row head"><span>№</span><span>Модель</span><span>${label}</span><span></span></div>`+
    (ranked.slice(0,shown).map(({n,label,value},i)=>`<div class="row"><span>${i+1}</span><a href="#${category}/${encode(n)}">${esc(label)}</a>
-   <span>${value.toLocaleString('ru')}${smallerFirst?' нм':''}</span><button aria-label="Сравнить ${esc(label)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
+   <span>${field==='rating'&&processorRatings[category][n].estimated?'≈ ':''}${value.toLocaleString('ru')}${smallerFirst?' нм':''}</span><button aria-label="Сравнить ${esc(label)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
    (ranked.length>shown?'<button class="more" data-rank-more>Показать ещё</button>':'')
  }
  filterInput.oninput=metricInput.onchange=()=>{shown=12;render()}
@@ -275,6 +276,7 @@ function catalog(c){
   soc:[['Год выпуска',year],['Техпроцесс',n=>numeric(n,'Техпроцесс')],['Количество ядер',n=>numeric(n,'Ядра')]],
   game:[['Год выхода',n=>games[n].year],['Число видеокарт с FPS',n=>Object.keys(games[n].results).length],['Число пресетов',n=>Object.keys(games[n].presets).length]]
  }[c].filter(([,value])=>names[c].some(n=>Number.isFinite(value(n))))
+ if(processorRatings[c])criteria.unshift(['Общий рейтинг быстродействия',n=>processorRatings[c][n]?.points])
  main.innerHTML=`<h2 class="heading">${icon(c)}${labels[c]}</h2><div class="catalog-controls"><input class="catalogSearch" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию">
  <select class="select" id="catalog-sort" aria-label="Сортировка"><option value="az">Название · А–Я</option><option value="za">Название · Я–А</option>${criteria.map(([label],i)=>`<option value="${i}:desc">${label} ↓</option><option value="${i}:asc">${label} ↑</option>`).join('')}</select></div><div class="catalog-tools"></div><p id="catalog-count" aria-live="polite"></p><div class="catalog"></div>`
  const vendorOf=n=>String(spec(n).Разработчик??'').trim().toLowerCase()
@@ -291,7 +293,7 @@ function catalog(c){
  const vendor=c==='game'?null:$('#vendor-filter')
  const gpuType=c==='gpu'?$('#gpu-type'):null
  const sort=$('#catalog-sort')
- if(c==='gpu')sort.value='0:desc'
+ if(c==='gpu'||processorRatings[c])sort.value='0:desc'
  const byName=new Intl.Collator('ru',{numeric:true,sensitivity:'base'}).compare
  let shown=60
  const update=()=>{
@@ -312,7 +314,8 @@ function catalog(c){
  $('.catalog').innerHTML=items.slice(0,shown).map(n=>{
   const title=shortName(c,n)
   const metadata=c==='game'?[games[n].year]:previewFields[c].flatMap(field=>spec(n)[field]?[spec(n)[field]]:[])
-  if(c==='gpu'&&gpuRatings[n])metadata.unshift(ratingText(gpuRatings[n]))
+  const rating=c==='gpu'?gpuRatings[n]:processorRatings[c]?.[n]
+  if(rating)metadata.unshift(ratingText(rating))
   return `<article class="catalog-item"><a href="#${c}/${encode(n)}" title="${esc(n)}"><span>${esc(title)}<small>${metadata.filter(Boolean).map(esc).join(' · ')}</small></span>${icon('arrow')}</a>
   ${c==='game'?'':`<button data-catalog-compare="${esc(n)}" data-category="${c}" aria-label="Сравнить ${esc(title)}" title="Сравнить">${icon('swap')}</button>`}</article>`
  }).join('')||'<p>Ничего не найдено</p>'
@@ -347,35 +350,38 @@ function comparisonSummary(models,specs){
  }
  return rows.length?`<div class="summary-panel">${rows.slice(0,2).join('')}</div>`:''
 }
+const isEstimate=s=>s.estimated??(s.test!=='Time Spy')
 function ratingText(score){
  if(!score)return 'Нет данных'
  const unit=({one:'балл',few:'балла',many:'баллов'})[new Intl.PluralRules('ru').select(score.points)]
- return (score.test==='Time Spy'?'':'≈ ')+score.points.toLocaleString('ru')+' '+unit
+ return (isEstimate(score)?'≈ ':'')+score.points.toLocaleString('ru')+' '+unit
 }
-function gpuSummary(models){
- const scores=models.map(n=>gpuRatings[n])
+function ratingSummary(models){
+ const gpu=type==='gpu'
+ const scores=models.map(n=>gpu?gpuRatings[n]:processorRatings[type][n])
+ const scale=gpu?'3DMark Time Spy Graphics':'Geekbench 6 · все ядра'
  const max=Math.max(...scores.map(s=>s?.points??0))
  const comparable=scores.every(Boolean)
- const estimated=scores.some(s=>s&&s.test!=='Time Spy')
- const peak=models.map(n=>{
+ const estimated=scores.some(s=>s&&isEstimate(s))
+ const peak=gpu?models.map(n=>{
   const m=parts.gpu[n].FP32?.match(/^([\d.,]+) ([MGT])FLOPS$/i)
   return m?Number(m[1].replaceAll(',',''))*({M:0.001,G:1,T:1000})[m[2].toUpperCase()]:0
- })
- const fallback=!comparable&&peak.every(Boolean)?`<p>Теоретическая производительность FP32 в порядке моделей · ${peak.map(v=>v.toLocaleString('ru')).join(' и ')} GFLOPS</p>`:''
+ }):[]
+ const fallback=gpu&&!comparable&&peak.every(Boolean)?`<p>Теоретическая производительность FP32 в порядке моделей · ${peak.map(v=>v.toLocaleString('ru')).join(' и ')} GFLOPS</p>`:''
  const rows=models.map((n,i)=>{
   const score=scores[i]
   const percent=comparable?100*score.points/max:0
-  return `<div class="summary-bar model-${i}"><span>${esc(shortName('gpu',n))}</span>
+  return `<div class="summary-bar model-${i}"><span>${esc(shortName(type,n))}</span>
    <div class="track"><div style="width:${percent}%"></div></div>
    ${score?`<a href="${esc(score.url)}" target="_blank" rel="noopener">${ratingText(score)}${comparable?` <small>(${percent.toLocaleString('ru',{maximumFractionDigits:1})}%)</small>`:''}</a>`:'<b>Нет данных</b>'}</div>`
  }).join('')
- const info=scores.map((s,i)=>s?`<p>${esc(shortName('gpu',models[i]))} · <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.test==='Time Spy'?'Time Spy Graphics':s.test)} · ${s.value.toLocaleString('ru')} ↗</a></p>`:'').join('')
+ const info=scores.map((s,i)=>s?`<p>${esc(shortName(type,models[i]))} · <a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.test==='Time Spy'?'Time Spy Graphics':s.test)} · ${s.value.toLocaleString('ru')} ↗</a></p>`:'').join('')
  return `<div class="summary-panel gpu-summary">
   <strong>Общий рейтинг быстродействия</strong><div>${rows}</div>
-  <small>Шкала 3DMark Time Spy Graphics${estimated?' · ≈ расчёт по другим тестам':''}${comparable?' · 100% у лидера пары':' · Недостаточно данных для сравнения'}</small>
+  <small>Шкала ${scale}${estimated?' · ≈ расчёт по другим тестам':''}${comparable?' · 100% у лидера пары':' · Недостаточно данных для сравнения'}</small>
   ${fallback}<details><summary>Как рассчитаны баллы</summary>${info}
-  <p>Основной результат — округлённый балл графического теста Time Spy по данным Notebookcheck. При его отсутствии используем один доступный результат Steel Nomad, Fire Strike, 3DMark 11, G3D Mark, Chaynikam.info или Cloud Gate.</p>
-  <p>Для пересчёта берём видеокарты с обоими результатами, группируем по близким баллам и интерполируем между медианами групп. Оценка приблизительная. Игровые FPS и теоретическая мощность FP32 в рейтинг не входят.</p></details>
+  ${gpu?`<p>Основной результат — округлённый балл графического теста Time Spy по данным Notebookcheck. При его отсутствии используем один доступный результат Steel Nomad, Fire Strike, 3DMark 11, G3D Mark, Chaynikam.info или Cloud Gate.</p>`:`<p>Используем округлённую медиану многоядерного теста Geekbench 6 из Notebookcheck. Для SoC учитываем только процессорные ядра. При отсутствии замера пересчитываем доступный результат из других версий Geekbench, Cinebench, CPU Mark или архива Chaynikam.info.</p>`}
+  <p>Для пересчёта берём модели с обоими результатами, группируем по близким баллам и интерполируем между медианами групп. Оценка приблизительная. Игровые FPS и теоретическая мощность FP32 в рейтинг не входят.</p></details>
  </div>`
 }
 const specSections={
@@ -399,6 +405,79 @@ function gpuReleaseDate(value){
  const month=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(english[1].toLowerCase())+1
  return month?[english[3],String(month).padStart(2,'0'),english[2].padStart(2,'0')].join('-'):value
 }
+const explanations={
+ FPS:'Frames Per Second — среднее число кадров в секунду. Сравнивайте результаты при одинаковых разрешении и настройках графики.',
+ SLI:'Scalable Link Interface и CrossFireX — технологии совместной работы нескольких видеокарт NVIDIA и AMD соответственно.',
+ 'Тип памяти':'GDDR — видеопамять для графических процессоров. HBM — память с высокой пропускной способностью. DDR и LPDDR — виды оперативной памяти.',
+ 'Шина памяти':'Ширина канала между процессором и памятью в битах. Пропускная способность также зависит от скорости передачи данных.',
+ 'Пропускная способность':'Объём данных, который можно передать за секунду. GB/s — гигабайты в секунду.',
+ HDCP:'High-bandwidth Digital Content Protection — защита цифрового видео и звука при передаче, например по HDMI или DisplayPort.',
+ EU:'Execution Unit — исполнительный блок графического процессора Intel. Выполняет инструкции шейдеров.',
+ ROP:'Render Output Unit — блок, который обрабатывает и записывает итоговые значения пикселей.',
+ TMU:'Texture Mapping Unit — блок выборки и фильтрации текстур.',
+ TDP:'Thermal Design Power — ориентир для подбора охлаждения в ваттах. Фактическое потребление зависит от нагрузки.',
+ CUDA:'Compute Unified Device Architecture — платформа параллельных вычислений NVIDIA. Здесь указана вычислительная совместимость GPU.',
+ RT:'Ray Tracing — аппаратное ускорение трассировки лучей для расчёта освещения, теней и отражений.',
+ XMX:'Xe Matrix Extensions — блоки Intel для матричных вычислений, в том числе для ИИ.',
+ FP:'Floating Point — вычисления с плавающей точкой. Число после FP указывает разрядность. FLOPS — число операций в секунду.',
+ L:'Level — уровень кэш-памяти. L1 ближе всего к вычислительным ядрам, L2 и L3 обычно вместительнее.',
+ CPU:'Central Processing Unit — центральный процессор, выполняющий инструкции программ.',
+ GPU:'Graphics Processing Unit — графический процессор, отвечающий за отрисовку и параллельные вычисления.',
+ iGPU:'Integrated Graphics Processing Unit — графический процессор, встроенный в основной чип.',
+ SoC:'System on a Chip — система на одном кристалле, объединяющая процессор, графику и другие модули.',
+ PCIe:'Peripheral Component Interconnect Express — интерфейс подключения устройств. Число после × обозначает количество линий.',
+ ECC:'Error-Correcting Code — механизм обнаружения и исправления ошибок в памяти.',
+ NVENC:'NVIDIA Encoder — аппаратный блок кодирования видео.',
+ NVDEC:'NVIDIA Decoder — аппаратный блок декодирования видео.',
+ API:'Application Programming Interface — набор команд для взаимодействия программ с платформой.',
+ LLVM:'Название проекта компиляторов. Код GPU в LLVM определяет целевую архитектуру для генерации машинных инструкций.',
+ БП:'Блок питания. Здесь указана рекомендуемая мощность для всей системы.',
+ ИИ:'Искусственный интеллект. Ускорители ИИ выполняют операции, применяемые в нейронных сетях.',
+ ОЗУ:'Оперативное запоминающее устройство — рабочая память для выполняемых программ.',
+ 'Pixel Rate':'Скорость заполнения пикселей. GPixel/s — миллиарды пикселей в секунду.',
+ 'Texture Rate':'Скорость обработки текстур. GTexel/s — миллиарды элементов текстуры в секунду.'
+}
+function specLabel(key){
+ const title=type==='gpu'&&key==='Частота памяти'?'Частота видеопамяти':key
+ if(type==='smartphone')return esc(title)
+ const token=title.match(/FPS|SLI|Тип памяти|Шина памяти|Пропускная способность|FP(?:16|32|64)|L[123]|ROPs?|TMUs?|iGPU|PCIe|HDCP|CUDA|TDP|XMX|NVENC|NVDEC|ECC|LLVM|GPU|CPU|SoC|API|EU|RT|БП|ИИ|ОЗУ|Pixel Rate|Texture Rate/)?.[0]
+ if(!token)return esc(title)
+ const hint=explanations[token.replace(/s$/,'').replace(/\d+$/,'')]
+ return hint?`<button type="button" class="term" data-hint="${esc(hint)}" aria-label="${esc(title)}. Показать пояснение" title="${esc(hint)}">${esc(title)} <span aria-hidden="true">?</span></button>`:esc(title)
+}
+function attachNotes(){
+ const note=document.createElement('aside')
+ note.className='term-note'
+ note.hidden=true
+ note.id='term-note'
+ main.append(note)
+ let active
+ function hide(){
+  active?.removeAttribute('aria-describedby')
+  active?.setAttribute('aria-expanded','false')
+  active=null
+  note.hidden=true
+ }
+ const controller=new AbortController()
+ const opts={signal:controller.signal}
+ document.addEventListener('click',e=>{
+  const button=e.target.closest('.term')
+  if(!button||button===active){hide();return}
+  hide()
+  active=button
+  button.setAttribute('aria-expanded','true')
+  button.setAttribute('aria-describedby',note.id)
+  note.textContent=button.dataset.hint
+  note.hidden=false
+  const b=button.getBoundingClientRect()
+  note.style.left=Math.max(10,Math.min(innerWidth-note.offsetWidth-10,b.left))+'px'
+  note.style.top=Math.max(8,b.bottom+note.offsetHeight+12>innerHeight?b.top-note.offsetHeight-8:b.bottom+8)+'px'
+ },opts)
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')hide()},opts)
+ window.addEventListener('scroll',hide,{...opts,capture:true})
+ window.addEventListener('resize',hide,opts)
+ window.addEventListener('hashchange',()=>controller.abort(),{once:true})
+}
 function details(models){
  const specs=models.map(n=>{
   const spec=parts[type][n]
@@ -411,7 +490,7 @@ function details(models){
  const sharedGeekbench7=specs.length===2&&specs.every(spec=>['одно ядро','все ядра'].every(mode=>Number(spec['Geekbench 7 · '+mode])>0))
  const keys=[...new Set(specs.flatMap(Object.keys))].filter(key=>
   ![...hiddenPhoneFields,'Модель смартфона','Название Xiaomi','Название Samsung','Название Huawei','Процессор в Geekbench 7'].includes(key)&&(sharedGeekbench7||!key.includes('Geekbench 7')))
- const properties=type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
+ const properties=type==='soc'?keys.filter(k=>!/^\d+ .+ GHz /.test(k)):type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
  const groups=Object.groupBy(properties,key=>{
   if(type==='gpu'&&key==='Видеовыходы')return 'Корпус и размеры'
   if(type==='gpu'&&/^(OpenGL|OpenCL|Shader Model|Прочее|DirectX|Vulkan)$/i.test(key))return 'Технологии'
@@ -419,7 +498,7 @@ function details(models){
   return Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения'
  })
  if(type==='gpu')delete groups.Экран
- const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${esc(type==="gpu"&&key==="Частота памяти"?"Частота видеопамяти":key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
+ const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
  ${['Общие сведения',...Object.keys(specSections).slice(1),'Технологии','Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
   `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"?({"Память":"Видеопамять","Корпус и размеры":"Корпус"}[group]??group):group)}</th></tr>
@@ -432,45 +511,95 @@ function details(models){
  <nav class="section-links" aria-label="Разделы сравнения">${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
  </div>
  
- ${type==='gpu'&&models.length===2?gpuSummary(models):comparisonSummary(models,specs)}
+ ${type!=='smartphone'&&models.length===2?ratingSummary(models):comparisonSummary(models,specs)}
  ${keys.length?`<section id="specs"><div class="section-head"><h2>Характеристики</h2>${models.length===2?'<label><input id="differences" type="checkbox"> Только различия</label>':''}</div>
  ${table}</section>`:''}
- ${tests.length?`<section id="game-fps"><div class="section-head"><h2>FPS в играх</h2></div>
+ ${tests.length?`<section id="game-fps"><div class="section-head"><h2>${specLabel("FPS в играх")}</h2></div>
  <p>Полосы сравнивают модели в пределах одного пресета и источника.</p>
  <div class="test-controls"><label class="shared-toggle" ${models.length===1?'hidden':''}><input id="shared-tests" type="checkbox" ${models.length===2?'checked':''}> Только общие результаты</label>
  <select class="select" id="test-type" aria-label="Источник результатов"><option value="">Все источники</option><option value="archive">Chaynikam.info</option><option value="direct">Открытые замеры</option><option value="estimate">Прогнозы PCGameBenchmarks</option></select></div>
+ <div class="game-settings">
+ <label>Разрешение<select id="fps-size" class="select"></select></label>
+ <label>Настройки графики<select id="fps-quality" class="select"></select></label>
+ </div>
  <input id="game-filter" type="search" placeholder="Найти игру" aria-label="Найти игру">
  <div class="game-cards"></div></section>`:''}</article>`
  const differences=$('#differences')
 
+ if(type!=='smartphone'&&($('#specs')||tests.length))attachNotes()
  if(differences)differences.onchange=()=>$('#specs').classList.toggle('only-differences',differences.checked)
  if(tests.length){
   const search=$('#game-filter')
   const shared=$('#shared-tests')
   const sourceFilter=$('#test-type')
+  const size=$('#fps-size'),qualityFilter=$('#fps-quality')
+  const choices=new Map()
+  const filters=tests.map(({name,test})=>{
+   const [label,res]=test.preset.split('|')
+   const group=label.split(' · ')[0].trim()
+   const quality=group.match(/^(very low|very high|ultra low|ultra high|low|medium|high|ultra|maximum|minimum|extreme|atomic)(?= |$)/i)?.[0].toLowerCase()??group
+   return {name,test,res,quality}
+  })
+  const titles={'very low':'Очень низкие','very high':'Очень высокие','ultra low':'Минимальные (Ultra Low)','ultra high':'Ultra High',maximum:'Максимальные',minimum:'Минимальные',extreme:'Экстремальные',atomic:'Атомные'}
+  const levels=['minimum','ultra low','very low','low','medium','high','very high','ultra','ultra high','maximum','extreme','atomic']
+  function populate(select,entries,label){
+   const current=select.value
+   select.replaceChildren(new Option(label,''),...entries.map(([value,text])=>new Option(text,value)))
+   if(entries.some(([value])=>value===current))select.value=current
+  }
   let visible=24
   const renderGames=()=>{
    const score=queryScore(search.value)
-   const matches=tests.filter(({name,test})=>(!sourceFilter.value||sourceFilter.value===(test.estimate?'estimate':test.direct?'direct':'archive'))&&score(norm(name))&&
+   const eligible=filters.filter(({name,test})=>(!sourceFilter.value||sourceFilter.value===(test.estimate?'estimate':test.direct?'direct':'archive'))&&score(norm(name))&&
     (!shared.checked||models.every(model=>Object.hasOwn(test.results,model))))
-   $('.game-cards').innerHTML=matches.slice(0,visible).map(({name,test})=>{
+   const sizes=[...new Set(eligible.map(x=>x.res))].sort((a,b)=>parseInt(a)-parseInt(b))
+   populate(size,sizes.map(r=>[r,r.replace('x',' × ')]),'Все разрешения')
+   const bySize=eligible.filter(x=>!size.value||x.res===size.value)
+   const qualities=[...new Set(bySize.map(x=>x.quality))]
+   const order=q=>levels.includes(q)?levels.indexOf(q):100
+   qualities.sort((a,b)=>order(a)-order(b)||a.localeCompare(b,'ru'))
+   populate(qualityFilter,qualities.map(q=>[q,titles[q]??qualityLabel(q)]),'Все настройки')
+   const grouped=new Map()
+   for(const {name,test,quality} of bySize){
+    if(qualityFilter.value&&quality!==qualityFilter.value)continue
+    if(!grouped.has(name))grouped.set(name,[])
+    grouped.get(name).push(test)
+   }
+   const matches=[...grouped]
+   const renderCard=([name,items],index)=>{
+    const test=items.find(t=>t.preset===choices.get(name))??items[0]
     const {results,preset}=test
     const [quality,resolution]=preset.split('|')
     const scale=Math.max(1,...models.map(model=>parseFloat(results[model])||0))
     const values=models.map(model=>/^\d+(?:\.\d+)?$/.test(results[model])?Number(results[model]):NaN)
     const delta=values.length===2&&values.every(v=>Number.isFinite(v)&&v>0)?(Math.max(...values)/Math.min(...values)-1)*100:0
     return `<article class="game-card"><div class="game-card-head"><a href="#game/${encode(name)}/${encode(preset)}">${esc(name)}</a><small>${esc(resolution.replace('x',' × '))}</small></div>
+    <select class="select game-preset" data-index="${index}" aria-label="Пресет для ${esc(name)}">${items.map((item,i)=>{
+     const [q,r]=item.preset.split('|')
+     return `<option value="${i}" ${item===test?'selected':''}>${esc(qualityLabel(q))} · ${esc(r.replace('x',' × '))}</option>`
+    }).join('')}</select>
     <div class="test-meta">${esc(qualityLabel(quality))} <a href="${esc(fpsSource(test))}" target="_blank" rel="noopener">${test.estimate?'Прогноз':test.direct?'Замер':'Архив'}</a></div>
     ${models.map((model,i)=>`<div class="fps-model model-${i}"><span>${esc(shortName(type,model))}</span><strong>${results[model]?(test.alternateSources?.[model]?.url?`<a href="${esc(test.alternateSources[model].url)}" target="_blank" rel="noopener">${esc(results[model])} FPS ↗</a>`:esc(results[model])+' FPS'):'Нет данных'}</strong>
      ${results[model]&&(test.alternateSources?.[model]?.note||test.cpu&&test.publisher!=='Notebookcheck')?`<small>${esc(test.alternateSources?.[model]?.note||test.cpu)}</small>`:''}<div class="track" aria-hidden="true"><div style="width:${100*(parseFloat(results[model])||0)/scale}%"></div></div></div>`).join('')}
      ${delta>=0.1?`<p class="fps-delta">${esc(shortName(type,models[values.indexOf(Math.max(...values))]))} · +${delta.toFixed(1)}%</p>`:''}</article>`
-   }).join('')||'<p>Подходящих результатов нет. Измените поиск или снимите фильтр общих результатов.</p>'
+   }
+   const cards=$('.game-cards')
+   cards.onchange=e=>{
+    if(!e.target.matches('.game-preset'))return
+    const index=Number(e.target.dataset.index)
+    const [name,items]=matches[index]
+    choices.set(name,items[Number(e.target.value)].preset)
+    const article=e.target.closest('article')
+    article.outerHTML=renderCard(matches[index],index)
+    cards.querySelector('[data-index="'+index+'"]').focus({preventScroll:true})
+   }
+   cards.innerHTML=matches.slice(0,visible).map(renderCard).join('')||'<p>Подходящих результатов нет. Измените поиск или снимите фильтр общих результатов.</p>'
    if(matches.length>visible){
     $('.game-cards').insertAdjacentHTML('beforeend','<button class="more" id="more-tests">Показать ещё</button>')
     $('#more-tests').onclick=()=>{visible+=24;renderGames()}
    }
   }
-  search.oninput=shared.onchange=sourceFilter.onchange=()=>{visible=24;renderGames()}
+  search.oninput=shared.onchange=sourceFilter.onchange=size.onchange=qualityFilter.onchange=()=>{visible=24;renderGames()}
   renderGames()
  }
 }
