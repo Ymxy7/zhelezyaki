@@ -20,7 +20,36 @@ const homePairs=Object.fromEntries(categories.map(c=>[c,['','']]))
 let pairs=homePairs
 let type='gpu',game='Cyberpunk 2077',resolution='1920x1080',limit=12,filter='',ascending=false
 let selectedPreset=''
-const qualityLabel=quality=>({ultra:'Ультра',high:'Высокие',medium:'Средние',low:'Низкие'}[quality]??quality)
+function qualityLabel(label){
+ const raw=label.split(' · ')[0].trim()
+ const q=raw.replace(/Высокие/i,'High').replace(/Трассировка лучей/i,'RT').replace(/Растеризация/i,'Raster')
+  .replace(/\((Very|Ultra)\)/gi,'$1').replace(/\bmed\b/gi,'Medium').replace(/\bmin\b/gi,'Minimum')
+  .replace(/\bmax\b(?!\.? FG)/gi,'Maximum')
+ const level=q.match(/\b(?:very high|very low|ultra high|ultra low|extra high|favor quality|favor performance|steam deck|atomic|badass|cinematic|epic|extreme|original|ultimate|lowest|highest|low|medium|high|ultra|minimum|maximum|normal|overdrive|extra|performance|all off|all on)\b/i)
+ const base=level?level[0].toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()):q.split(/(?:\s+(?:preset|settings|details|\d+x|FXAA|TAA)|,| \+ | \()/i)[0]
+ const flags=[]
+ if(/ray\s*tracing|\bRT\b/i.test(q)&&!/(ray\s*tracing|\bRT)\s*(off|disabled)/i.test(q))flags.push('RT')
+ if(/path\s*tracing/i.test(q))flags.push('PT')
+ const scale=q.match(/\b(?:DLSS\/FSR|DLSS|XeSS|FSR)\d*/i)?.[0]
+ if(scale&&!/(?:DLSS|XeSS|FSR)\d* off/i.test(q))flags.push(scale)
+ if(/\bFG\b|frame generation/i.test(q))flags.push('FG')
+ return [base,...flags.filter(f=>!base.includes(f))].join(' ')
+}
+function presetLabels(items,withSize){
+ const labels=items.map(({preset})=>{
+  const [q,res]=preset.split('|')
+  return qualityLabel(q)+(withSize?' '+res.replace('x',' x '):'')
+ })
+ const seen=new Map()
+ return labels.map((label,i)=>{
+  if(labels.indexOf(label)===labels.lastIndexOf(label))return label
+  const t=items[i]
+  const key=label+' · '+(t.publisher|| (t.estimate?'PCGameBenchmarks':t.direct?'Open GPU':'Chaynikam'))
+  const count=(seen.get(key)||0)+1
+  seen.set(key,count)
+  return count===1?key:key+' ('+count+')'
+ })
+}
 const fpsSource=record=>record.direct?(record.url??record.source):
  'https://web.archive.org/web/'+record.stamp+'/'+(record.url??record.source)
 const dialog=$('dialog')
@@ -237,11 +266,11 @@ function ranking(){
  const resolutions=[...new Set(variants.map(v=>v.preset.split('|')[1]))].sort((a,b)=>parseInt(a)-parseInt(b))
  const available=variants.filter(v=>v.preset.endsWith('|'+resolution))
  const current=available.find(v=>v.preset===selectedPreset)??available.find(v=>v.preset==='ultra|'+resolution)??available[0]
- const quality=current?.preset.split('|')[0]
+ const labelsForQuality=presetLabels(available,false)
  $('#ranking').innerHTML=`<div class="line heading"><h2>${icon('chart')}Рейтинг видеокарт</h2>
  <div class="ranking-controls"><button class="select game" data-game>${icon('game')}<span>${esc(game)}</span>${icon('down')}</button>
- <select class="select" id="resolution" aria-label="Разрешение">${resolutions.map(res=>`<option value="${res}" ${res===resolution?'selected':''}>${res.replace('x',' × ')}${variants.some(v=>v.preset.endsWith('|'+res))?'':' · нет данных'}</option>`).join('')}</select>
- <select class="select" id="quality" aria-label="Настройки графики" ${available.length?'':'disabled'}>${available.map(v=>`<option value="${esc(v.preset)}" ${v===current?'selected':''}>${esc(qualityLabel(v.preset.split('|')[0]))}</option>`).join('')||'<option>Нет пресетов</option>'}</select></div></div>
+ <select class="select" id="resolution" aria-label="Разрешение">${resolutions.map(res=>`<option value="${res}" ${res===resolution?'selected':''}>${res.replace('x',' x ')}${variants.some(v=>v.preset.endsWith('|'+res))?'':' · нет данных'}</option>`).join('')}</select>
+ <select class="select" id="quality" aria-label="Настройки графики" ${available.length?'':'disabled'}>${available.map((v,i)=>`<option value="${esc(v.preset)}" ${v===current?'selected':''}>${esc(labelsForQuality[i])}</option>`).join('')||'<option>Нет пресетов</option>'}</select></div></div>
  ${current?`
  <div class="box"><div class="tools"><div class="filter">${icon('search')}<input type="search" placeholder="Найти видеокарту" aria-label="Найти видеокарту" value="${esc(filter)}"></div>
  <span>${current.estimate?'Прогноз · PCGameBenchmarks':current.direct?esc(current.publisher??current.board??'Open GPU Benchmarks'):'Замеры и прогнозы · Chaynikam.info'}</span></div>
@@ -454,7 +483,7 @@ function specLabel(key){
  const token=title.match(/FPS|SLI|Тип памяти|Шина памяти|Пропускная способность|FP(?:16|32|64)|L[123]|ROPs?|TMUs?|iGPU|PCIe|HDCP|CUDA|TDP|XMX|NVENC|NVDEC|ECC|LLVM|GPU|CPU|SoC|API|EU|RT|БП|ИИ|ОЗУ|Pixel Rate|Texture Rate/)?.[0]
  if(!token)return esc(title)
  const hint=explanations[token.replace(/s$/,'').replace(/\d+$/,'')]
- return hint?`<button type="button" class="term" data-hint="${esc(hint)}" aria-label="${esc(title)}. Показать пояснение" title="${esc(hint)}">${esc(title)} <span aria-hidden="true">?</span></button>`:esc(title)
+ return hint?`<button type="button" class="term" data-hint="${esc(hint)}" aria-label="${esc(title)}. Показать пояснение" title="${esc(hint)}">${esc(title)}</button>`:esc(title)
 }
 function attachNotes(){
  const note=document.createElement('aside')
@@ -550,11 +579,10 @@ function details(models){
   const choices=new Map()
   const filters=tests.map(({name,test})=>{
    const [label,res]=test.preset.split('|')
-   const group=label.split(' · ')[0].trim()
-   const quality=group.match(/^(very low|very high|ultra low|ultra high|low|medium|high|ultra|maximum|minimum|extreme|atomic)(?= |$)/i)?.[0].toLowerCase()??group
-   return {name,test,res,quality}
+   const displayQuality=qualityLabel(label)
+   const quality=displayQuality.toLowerCase()
+   return {name,test,res,quality,displayQuality}
   })
-  const titles={'very low':'Очень низкие','very high':'Очень высокие','ultra low':'Минимальные (Ultra Low)','ultra high':'Ultra High',maximum:'Максимальные',minimum:'Минимальные',extreme:'Экстремальные',atomic:'Атомные'}
   const levels=['minimum','ultra low','very low','low','medium','high','very high','ultra','ultra high','maximum','extreme','atomic']
   function populate(select,entries,label){
    const current=select.value
@@ -570,12 +598,13 @@ function details(models){
     (!mode||mode!=='direct'||models.some(model=>Object.hasOwn(test.results,model)))&&
     (!shared.checked||models.every(model=>Object.hasOwn(test.results,model))))
    const sizes=[...new Set(eligible.map(x=>x.res))].sort((a,b)=>parseInt(a)-parseInt(b))
-   populate(size,sizes.map(r=>[r,r.replace('x',' × ')]),'Все разрешения')
+   populate(size,sizes.map(r=>[r,r.replace('x',' x ')]),'Все разрешения')
    const bySize=eligible.filter(x=>!size.value||x.res===size.value)
-   const qualities=[...new Set(bySize.map(x=>x.quality))]
+   const qualityNames=new Map(bySize.map(x=>[x.quality,x.displayQuality]))
+   const qualities=[...qualityNames.keys()]
    const order=q=>levels.includes(q)?levels.indexOf(q):100
    qualities.sort((a,b)=>order(a)-order(b)||a.localeCompare(b,'ru'))
-   populate(qualityFilter,qualities.map(q=>[q,titles[q]??qualityLabel(q)]),'Все настройки')
+   populate(qualityFilter,qualities.map(q=>[q,qualityNames.get(q)]),'Все настройки')
    const grouped=new Map()
    for(const {name,test,quality} of bySize){
     if(qualityFilter.value&&quality!==qualityFilter.value)continue
@@ -586,16 +615,17 @@ function details(models){
    const renderCard=([name,items],index)=>{
     const test=items.find(t=>t.preset===choices.get(name))??items[0]
     const {results,preset}=test
-    const [quality,resolution]=preset.split('|')
+    const optionLabels=presetLabels(items,true)
+    const [quality]=preset.split('|')
     const scale=Math.max(1,...models.map(model=>parseFloat(results[model])||0))
     const values=models.map(model=>/^\d+(?:\.\d+)?$/.test(results[model])?Number(results[model]):NaN)
     const delta=values.length===2&&values.every(v=>Number.isFinite(v)&&v>0)?(Math.max(...values)/Math.min(...values)-1)*100:0
-    return `<article class="game-card"><div class="game-card-head"><a href="#game/${encode(name)}/${encode(preset)}">${esc(name)}</a><small>${esc(resolution.replace('x',' × '))}</small></div>
+    return `<article class="game-card"><div class="game-card-head"><a href="#game/${encode(name)}/${encode(preset)}">${esc(name)}</a></div>
     <select class="select game-preset" data-index="${index}" aria-label="Пресет для ${esc(name)}">${items.map((item,i)=>{
-     const [q,r]=item.preset.split('|')
-     return `<option value="${i}" ${item===test?'selected':''}>${item.predictions?'≈ ':''}${esc(qualityLabel(q))} · ${esc(r.replace('x',' × '))}</option>`
+     const [q]=item.preset.split('|')
+     return `<option value="${i}" title="${esc(q)}" ${item===test?'selected':''}>${esc(optionLabels[i])}</option>`
     }).join('')}</select>
-    <div class="test-meta">${esc(qualityLabel(quality))} <a href="${esc(fpsSource(test))}" target="_blank" rel="noopener">${test.estimate?'Прогноз ↗':test.predictions?'База прогноза ↗':test.direct?'Замер':'Архив'}</a></div>
+    <div class="test-meta"><span title="${esc(quality)}">${esc(test.publisher||(test.estimate?'PCGameBenchmarks':test.direct?'Open GPU Benchmarks':'Chaynikam.info'))}</span> <a href="${esc(fpsSource(test))}" target="_blank" rel="noopener">${test.estimate?'Прогноз ↗':test.predictions?'База прогноза ↗':test.direct?'Замер':'Архив'}</a></div>
     ${models.map((model,i)=>`<div class="fps-model model-${i}"><span>${esc(shortName(type,model))}</span><strong>${test.predictions?.[model]?`≈ ${results[model]} FPS`:results[model]?(test.alternateSources?.[model]?.url?`<a href="${esc(test.alternateSources[model].url)}" target="_blank" rel="noopener">${esc(results[model])} FPS ↗</a>`:esc(results[model])+' FPS'):'Нет данных'}</strong>
      ${test.predictions?.[model]?`<small>Прогноз по рейтингу · ${test.estimate?'по оценкам PCGameBenchmarks, низкая точность':'база из '+test.anchorCount+' карт'}</small>`:results[model]&&(test.alternateSources?.[model]?.note||test.cpu&&test.publisher!=='Notebookcheck')?`<small>${esc(test.alternateSources?.[model]?.note||test.cpu)}</small>`:''}<div class="track" aria-hidden="true"><div style="width:${100*(parseFloat(results[model])||0)/scale}%"></div></div></div>`).join('')}
      ${delta>=0.1?`<p class="fps-delta">${test.predictions?'≈ ':''}${esc(shortName(type,models[values.indexOf(Math.max(...values))]))} · +${delta.toFixed(1)}%</p>`:''}</article>`
@@ -676,6 +706,7 @@ main.onclick=e=>{
 }
 window.onhashchange=route
 route()
+
 
 
 

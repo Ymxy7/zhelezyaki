@@ -384,8 +384,6 @@ footer.wrap{padding-bottom:calc(35px + env(safe-area-inset-bottom))}
 .gpu-summary details p{margin-top:8px;font-size:14px;line-height:1.55}
 .gpu-summary details a{text-decoration:underline;text-underline-offset:3px}
 .comparison .term{display:inline;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:inherit;cursor:help;overflow-wrap:anywhere}
-.term span{display:inline-grid;place-items:center;vertical-align:middle;border:1px solid #7691a9;border-radius:50%;width:16px;height:16px;color:#395b7b;font:600 11px/1 sans-serif}
-.term:hover span,.term[aria-expanded=true] span{background:#405977;color:white}
 .term-note{position:fixed;z-index:1000;width:min(330px,calc(100vw - 20px));padding:12px 15px;border-radius:7px;background:#203950;color:white;box-shadow:0 6px 24px #132f5140;font-size:14px;line-height:1.45;overflow-wrap:anywhere}
 .game-settings{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
 .game-settings label{font-size:14px;font-weight:600;min-width:0}
