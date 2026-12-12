@@ -1,5 +1,9 @@
 const $=s=>document.querySelector(s)
 const icons={
+ clock:'M12 2a10 10 0 1 0 .01 0M12 6v6l4 2',
+ power:'M13 2 4 14h7l-1 8 10-13h-8z',
+ socket:'M3 3h18v18H3z M7 7h10v10H7z M3 12h4m10 0h4',
+ threads:'M3 5h18M3 12h18M3 19h18M7 3v4m10 3v4M9 17v4',
  camera:'M2 7h5l2-3h6l2 3h5v13H2z M8 13a4 4 0 1 0 8 0 4 4 0 1 0-8 0',
  battery:'M2 6h18v12H2z M23 10v4 M6 10v4m4-4v4m4-4v4',
  ram:'M2 6h20v11H2z M6 10v3m4-3v3m4-3v3m4-3v3 M6 17v2m4-2v2m4-2v2m4-2v2',
@@ -278,8 +282,132 @@ const highlights=[
  ['Экран','smartphone'],['Основная камера','camera','Камера'],['Аккумулятор','battery'],
  ['ОЗУ','ram'],['Встроенная память','storage','Память'],['Вес','weight']
 ]
-function phoneHighlights(spec,specs){
- return '<div class="highlights">'+highlights.filter(([key])=>specs.some(x=>x[key])).map(([key,i,label])=>{
+const hardwareSections={
+ cpu:{
+  'Общие сведения':['Дата выхода','Производитель','Сегмент','Сокет'],
+  'Архитектура и ядра':['Архитектура','Техпроцесс','Ядра','Потоки','Транзисторов, млн'],
+  'Частоты':['Базовая частота','Частота Boost','Свободный множитель'],
+  'Кэш':['Кэш L1','Кэш L2','Кэш L3','Кэш L4'],
+  'Память и интерфейсы':['Контроллер памяти','Контроллер PCIe','Шина'],
+  'Встроенная графика':['iGPU'],
+  'Питание и охлаждение':['TDP','Макс. температура'],
+  'Технологии':['Набор инструкций','Другие модули']
+ },
+ gpu:{
+  'Общие сведения':['Дата выхода','Производитель','Тип','Сегмент','Интерфейс'],
+  'Графический процессор':['Архитектура','Ядро','Вариант GPU','Варианты GPU','Количество GPU','Техпроцесс','Площадь','Количество транзисторов'],
+  'Вычислительные блоки':['Шейдерные блоки','Вычислительные блоки','Исполнительные блоки EU','Исполнительные блоки','Ядра Xe','Ядра XMX','RT-ядра','Поколение RT-ядер','Тензорные ядра','Поколение тензорных ядер','Ускорители ИИ','ROPs','TMUs'],
+  'Частоты':['Базовая частота','Игровая частота','Частота Boost','Частота ядра','Графическая частота','Частота шейдерных блоков'],
+  'Видеопамять':['Объём памяти','Тип памяти','Частота памяти','Шина памяти','Пропускная способность','Поддержка ECC','Кэш L1','Кэш L2','Кэш Infinity Cache'],
+  'Теоретическая производительность':['FP16','FP32','FP64','Pixel Rate','Texture Rate'],
+  'Питание и охлаждение':['TDP','Мощность GPU','Мощность графической подсистемы','Мощность БП','Макс. температура'],
+  'Корпус':['Форм-фактор','Длина','Ширина платы','Количество слотов','Разъёмы питания','Видеовыходы'],
+  'Технологии':['DirectX','Vulkan','OpenGL','OpenCL','Shader Model','Версия CUDA','Код GPU LLVM','HDCP','NVENC','NVDEC','SLI / CrossFireX','Другие технологии','Прочее']
+ }
+}
+function hardwareGroups(category,keys){
+ const remaining=new Set(keys)
+ const groups={}
+ for(const [section,fields] of Object.entries(hardwareSections[category])){
+  groups[section]=fields.filter(key=>remaining.delete(key))
+ }
+ const sources=[]
+ for(const key of [...remaining].sort()){
+  if(specSections.Источники.test(key))sources.push(key)
+  else if(key.startsWith('Частота GPU на '))groups.Частоты.push(key)
+  else (groups['Дополнительно']??=[]).push(key)
+ }
+ groups.Источники=sources
+ return groups
+}
+function hardwareSpec(category,raw){
+ const spec={...raw}
+ function merge(field,...aliases){
+  for(const alias of aliases){
+   if(spec[alias]&&!spec[field])spec[field]=spec[alias]
+   delete spec[alias]
+  }
+ }
+ merge('Производитель','Разработчик')
+ if(/^Integrierte|^Integrated/i.test(spec.Тип))spec.Тип='Встроенная'
+ const brand=spec.Производитель
+ spec.Производитель=({intel:'Intel',amd:'AMD',nvidia:'NVIDIA',ati:'ATI',apple:'Apple'})[brand?.toLowerCase()]||brand
+ merge('Дата выхода','Год выхода')
+ if(spec['Дата выхода'])spec['Дата выхода']=gpuReleaseDate(spec['Дата выхода'])
+ if(category==='cpu'){
+  merge('Частота Boost','Turbo Boost','Turbo Core')
+  merge('Макс. температура','Max. temperature')
+  merge('Транзисторов, млн','Транзисторы (млн)','Transistors, mil.')
+  merge('Кэш L4','L4 Cache')
+  for(const level of ['L1','L2','L3']){
+   const field='Кэш '+level
+   for(const alias of [field+', КБ',level+' Cache, Кb']){
+    const value=spec[alias]
+    if(value&&!spec[field])spec[field]=/^\d+$/.test(value)&&Number(value)%1024===0?Number(value)/1024+' MB':/\d/.test(value)?value+' KB':value
+    delete spec[alias]
+   }
+  }
+  for(const key of Object.keys(spec)){
+   if(!key.startsWith('•'))continue
+   spec['Набор инструкций']=[spec['Набор инструкций'],key,spec[key]].filter(Boolean).join(' ')
+   delete spec[key]
+  }
+  for(const key of ['Контроллер памяти','Контроллер PCIe']){
+   if(spec[key])spec[key]=spec[key].replace(/-Kanal/gi,' кан.').replace(/ Lanes/gi,' линий')
+  }
+ }else{
+  merge('Шина памяти','Шина')
+  merge('ROPs','Блоков растеризации (ROP)')
+  merge('TMUs','Текстурных блоков (TMU)')
+  merge('Частота шейдерных блоков','Frequency of shader blocks')
+  merge('Прочее','Other')
+  delete spec.Разрешение
+  if(spec['Базовая частота']&&spec['Частота Boost']&&/^\d+([.,]\d+)? (GHz|MHz) [–-] \d+([.,]\d+)? (GHz|MHz)$/.test(spec['Частота ядра']))delete spec['Частота ядра']
+ }
+ for(const field of ['Частота Boost','Базовая частота','Игровая частота']){
+  const match=spec[field]?.match(/^([\d.]+)\s*(MHz|GHz)$/i)
+  if(match)spec[field]=Number((parseFloat(match[1])*(match[2].toLowerCase()==='ghz'?1:0.001)).toFixed(6)).toLocaleString('ru',{maximumFractionDigits:6})+' ГГц'
+ }
+ const memory=spec['Объём памяти']?.match(/^([\d,]+) MB$/i)
+ if(memory){
+  const mb=Number(memory[1].replaceAll(',',''))
+  if(mb>=1024&&mb%1024===0)spec['Объём памяти']=mb/1024+' ГБ'
+ }
+ const bandwidth=spec['Пропускная способность']?.match(/^([\d,.]+) ([MGT])B\/s$/)
+ if(bandwidth){
+  const rate=Number(bandwidth[1].replaceAll(',',''))*({M:0.001,G:1,T:1000})[bandwidth[2]]
+  if(Number.isFinite(rate))spec['Пропускная способность']=String(+rate.toFixed(5)).replace('.',',')+' ГБ/с'
+ }
+ if(spec.Сегмент==='Mobile')spec.Сегмент='Мобильный'
+ if(spec.Сегмент==='Desktop')spec.Сегмент='Настольный'
+ for(const [key,value] of Object.entries(spec)){
+  if(typeof value!=='string')continue
+  spec[key]=value.replace(/^(\d+)W$/,'$1 Вт').replace(/^System Shared$/i,'Системная память').replace(/^(\d+)-bit$/,'$1 бит').replace(/^(\d+)\.0$/,'$1').replace(/^([\d.]+) W$/,'$1 Вт').replace(/^([\d.]+) nm$/,'$1 нм').replace(/^(\d+) GB$/,'$1 ГБ').replace(/^(\d+) MB$/,'$1 МБ').replace(/^(\d+) KB$/,'$1 КБ').replace(/^(\d+) bit$/,'$1 бит').replace(/^System Dependent$/i,'Зависит от системы').replace(/^Portable Device Dependent$/i,'Зависит от устройства')
+ }
+ return spec
+}
+const hardwareHighlights={
+ cpu:[['Ядра','cpu'],['Потоки','threads'],['Частота Boost','clock','Boost'],['Кэш L3','storage'],['Сокет','socket'],['TDP','power'],['Базовая частота','clock'],['Техпроцесс','soc']],
+ gpu:[['Объём памяти','ram','Видеопамять'],['Тип памяти','storage'],['Шина памяти','threads'],['Шейдерные блоки','cpu','Шейдеры'],['Частота Boost','clock','Boost'],['TDP','power'],['Техпроцесс','soc'],['RT-ядра','gpu'],['Базовая частота','clock'],['Архитектура','cpu']]
+}
+function hardwareBars(models,specs){
+ const fields=type==='cpu'?['Ядра','Потоки','Базовая частота','Частота Boost','Кэш L3','TDP']:['Объём памяти','Пропускная способность','Шина памяти','Частота Boost','TDP']
+ const blocks=[]
+ for(const field of fields){
+  const values=specs.map(s=>s[field]?.match(/^(\d+(?:[.,]\d+)?)\s*(ГГц|ГБ|МБ|КБ|Вт|бит|GB\/s|ГБ\/с)?$/))
+  if(!values.every(Boolean)||values[0][2]!==values[1][2])continue
+  const numbers=values.map(v=>Number(v[1].replace(',','.')))
+  if(!numbers.every(n=>n>0))continue
+  const max=Math.max(...numbers)
+  const lines=models.map((model,i)=>`<div class="measure model-${i}"><span>${esc(shortName(type,model))}</span><b>${esc(values[i][0])}</b><div class="track"><div style="width:${numbers[i]/max*100}%"></div></div></div>`).join('')
+  blocks.push('<div><strong>'+specLabel(field)+'</strong>'+lines+'</div>')
+ }
+ return blocks.length?'<div class="hardware-bars">'+blocks.join('')+'</div>':''
+}
+
+function deviceHighlights(spec,specs){
+ const fields=hardwareHighlights[type]||highlights
+ return '<div class="highlights">'+fields.filter(([key])=>specs.some(x=>x[key])).slice(0,6).map(([key,i,label])=>{
   const raw=String(spec[key]||'—')
   const value=key==='Основная камера'?raw.split(' · ')[0]:raw
   return '<span title="'+esc(raw)+'">'+icon(i)+'<b>'+esc(value)+'</b>'+(label||key)+'</span>'
@@ -287,30 +415,24 @@ function phoneHighlights(spec,specs){
 }
 function deviceArt(category,name=''){
  const spec=parts[category]?.[name]
- const chip=category==='soc'||category==='gpu'&&spec?.Тип==='Встроенная'
+ const chip=category==='soc'||category==='gpu'&&/^(Встроенная|Integrated|Integrierte)/i.test(spec?.Тип||'')
  const kind=chip?'soc':category
  const brand=spec?.Разработчик||''
  const stamp=kind==='soc'?(category==='gpu'?'iGPU':'SoC'):brand||'CPU'
  return `<i class="device-art art-${kind}" aria-hidden="true"><i>${kind==='cpu'||kind==='soc'?esc(stamp.slice(0,10)):''}</i><i></i></i>`
 }
 function compareCards(models,specs){
- const fields={
-  cpu:['Сокет','Ядра','Потоки','TDP'],
-  gpu:['Ядро','Объём памяти','Тип памяти','TDP'],
-  smartphone:['Экран','ОЗУ','Аккумулятор','Вес'],
-  soc:['Ядра','Техпроцесс','iGPU']
- }[type]
- const stats=fields.filter(k=>specs.some(s=>s[k]&&s[k].length<24)).slice(0,3)
+ const stats=['Ядра','Техпроцесс','iGPU'].filter(k=>specs.some(s=>s[k]&&s[k].length<24))
  const cards=models.map((model,i)=>{
   const s=specs[i]
   const photo=type==='smartphone'&&phonePhoto(model,'portrait')
-  const config=type==='smartphone'?[s.SoC].filter(v=>v&&v.length<55):[]
+  const config=(type==='smartphone'?[s.SoC]:hardwareSections[type]?[s.Архитектура,s.Тип||s.Сегмент]:[]).filter(v=>v&&v.length<55)
   const title=esc(shortName(type,model))
   return `<div class="product">
    ${photo?`<button data-zoom="${esc(model)}" aria-label="Увеличить фото ${title}">${photo}</button>`:deviceArt(type,model)}
    <button class="product-name" data-slot="${i}" title="Выбрать модель">${title} ${icon('down')}</button>
    ${config.length?`<small class="configuration">${config.map(esc).join(' · ')}</small>`:''}
-   ${type==="smartphone"?phoneHighlights(s,specs):`<span class="facts">${stats.map(k=>`<span><b>${esc(s[k]||'—')}</b>${esc(k)}</span>`).join('')}</span>`}
+   ${type!=="soc"?deviceHighlights(s,specs):`<span class="facts">${stats.map(k=>`<span><b>${esc(s[k]||'—')}</b>${esc(k)}</span>`).join('')}</span>`}
    </div>`
  })
  if(models.length===1)cards.push(`<button class="product add-product" data-other>${icon('plus')}Добавить к сравнению</button>`)
@@ -570,7 +692,7 @@ function ratingText(score){
  const unit=({one:'балл',few:'балла',many:'баллов'})[new Intl.PluralRules('ru').select(score.points)]
  return (isEstimate(score)?'≈ ':'')+score.points.toLocaleString('ru')+' '+unit
 }
-function ratingSummary(models){
+function ratingSummary(models,specs){
  const gpu=type==='gpu'
  const scores=models.map(n=>gpu?gpuRatings[n]:processorRatings[type][n])
  const scale=gpu?'3DMark Time Spy Graphics':'Geekbench 6 · все ядра'
@@ -596,6 +718,7 @@ function ratingSummary(models){
   ${fallback}<details><summary>Как рассчитаны баллы</summary>${info}
   ${gpu?`<p>Основной результат — округлённый балл графического теста Time Spy по данным Notebookcheck. При его отсутствии используем один доступный результат Steel Nomad, Fire Strike, 3DMark 11, G3D Mark, Chaynikam.info или Cloud Gate.</p>`:`<p>Используем округлённую медиану многоядерного теста Geekbench 6 из Notebookcheck. Для SoC учитываем только процессорные ядра. При отсутствии замера пересчитываем доступный результат из других версий Geekbench, Cinebench, CPU Mark или архива Chaynikam.info.</p>`}
   <p>Для пересчёта берём модели с обоими результатами, группируем по близким баллам и интерполируем между медианами групп. Оценка приблизительная. Игровые FPS и теоретическая мощность FP32 в рейтинг не входят.</p></details>
+  ${hardwareSections[type]?hardwareBars(models,specs):''}
  </div>`
 }
 const specSections={
@@ -731,10 +854,7 @@ function attachNotes(){
 function details(models){
  const specs=models.map(n=>{
   const spec=parts[type][n]
-  if(type!=='gpu')return spec
-  const {'Год выхода':year,'Дата выхода':date,'Шина':bus,...properties}=spec
-  if(!properties['Шина памяти']&&bus)properties['Шина памяти']=bus
-  return {'Дата выхода':gpuReleaseDate(date||year),...properties}
+  return hardwareSections[type]?hardwareSpec(type,spec):spec
  })
 
  const sharedGeekbench7=specs.length===2&&specs.every(spec=>['одно ядро','все ядра'].every(mode=>Number(spec['Geekbench 7 · '+mode])>0))
@@ -743,19 +863,13 @@ function details(models){
  const properties=type==='soc'?keys.filter(k=>!/^\d+ .+ GHz /.test(k)):type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
  const groups=type==='smartphone'
   ? {...phoneSpecSections,'Источники':properties.filter(key=>specSections.Источники.test(key))}
-  : Object.groupBy(properties,key=>{
-  if(type==='gpu'&&key==='Видеовыходы')return 'Корпус и размеры'
-  if(type==='gpu'&&/^(OpenGL|OpenCL|Shader Model|Прочее|DirectX|Vulkan)$/i.test(key))return 'Технологии'
-  if(type==='gpu'&&/памят|пропускная способность/i.test(key))return 'Память'
-  return Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения'
- })
- if(type==='gpu')delete groups.Экран
+  : hardwareSections[type]?hardwareGroups(type,properties):Object.groupBy(properties,key=>
+   Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения')
  const row=(key,values)=>`<tr class="spec-row${values.length===2&&(type==='smartphone'||values.every(Boolean))&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
- const sections=(type==='smartphone'?Object.keys(groups):['Общие сведения',...Object.keys(specSections).slice(1),'Связь и передача данных','Программное обеспечение','Технологии','Источники']).filter(group=>groups[group]?.length)
- const sectionName=group=>type==='gpu'?({'Память':'Видеопамять','Корпус и размеры':'Корпус'}[group]??group):group
+ const sections=(type!=='soc'?Object.keys(groups):['Общие сведения',...Object.keys(specSections).slice(1),'Связь и передача данных','Программное обеспечение','Технологии','Источники']).filter(group=>groups[group]?.length)
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${type==="smartphone"?phonePhoto(n):""}${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
  ${sections.map((group,index)=>
-  `<tbody id="group-${index}"><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(sectionName(group))}</th></tr>
+  `<tbody id="group-${index}"><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>type==='smartphone'?phoneSpecValue(spec,key):spec[key]))).join('')}</tbody>`).join('')}</table>`
  const priority=t=>t.base?-3:t.estimate?-2:t.predictions?1-Object.keys(t.predictions).length:t.direct?3:2
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
@@ -770,8 +884,8 @@ function details(models){
  ${compareCards(models,specs)}
  ${models.some(model=>shortName(type,model)!==model)?`<details class="model-variants"><summary>Исходные названия моделей</summary><ul>${models.map(model=>'<li>'+esc(model)+'</li>').join('')}</ul></details>`:''}
  </div>
- <nav class="section-links" aria-label="Разделы сравнения"><strong>Сравнить по разделам</strong><button data-section="overview">${icon(type)}Обзор</button>${models.length===2?'<button data-section="performance">'+icon('chart')+(type==='smartphone'?'Аккумулятор':'Быстродействие')+'</button>':''}${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${sections.map((g,i)=>`<button class="sub-link" data-section="group-${i}">${esc(sectionName(g))}</button>`).join('')}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
- ${type!=='smartphone'&&models.length===2?ratingSummary(models):comparisonSummary(models,specs)}
+ <nav class="section-links" aria-label="Разделы сравнения"><strong>Сравнить по разделам</strong><button data-section="overview">${icon(type)}Обзор</button>${models.length===2?'<button data-section="performance">'+icon('chart')+(type==='smartphone'?'Аккумулятор':'Быстродействие')+'</button>':''}${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${sections.map((g,i)=>`<button class="sub-link" data-section="group-${i}">${esc(g)}</button>`).join('')}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
+ ${type!=='smartphone'&&models.length===2?ratingSummary(models,specs):comparisonSummary(models,specs)}
  ${keys.length?`<section id="specs"><div class="section-head"><h2>Характеристики</h2>${models.length===2?'<label><input id="differences" type="checkbox"> Только различия</label>':''}</div>
  ${table}</section>`:''}
  ${tests.length?`<section id="game-fps"><div class="section-head"><h2>${specLabel("FPS в играх")}</h2></div>

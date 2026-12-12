@@ -280,17 +280,17 @@ dialog section button:has(.thumb){min-height:60px}
 .compare-tools button:hover,.photo-tabs button[data-photo][aria-pressed=true]{color:#02695d;background:#dcf7ee;border-color:#94daca}
 .comparison .compare-intro h1{text-align:center;margin-bottom:12px}
 .compare-intro h1 em{background:#e2ebf1;border-radius:50%;font-size:.55em;display:inline-grid;place-items:center;width:2em;height:2em;vertical-align:middle}
-.comparison-smartphone .products>.product:not(.add-product){gap:9px;padding-bottom:0;border-bottom:0;border-top:4px solid var(--accent)}
-.comparison-smartphone .product-name{font-size:21px}
-.comparison-smartphone .configuration{font-size:14px}
+:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .products>.product:not(.add-product){gap:9px;padding-bottom:0;border-bottom:0;border-top:4px solid var(--accent)}
+:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .product-name{font-size:21px}
+:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .configuration{font-size:14px}
 .highlights{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-self:stretch;margin:auto -20px 0;background:linear-gradient(#fff,#f8fbfc)}
 .highlights span{display:flex;flex-direction:column;align-items:center;padding:14px 5px;gap:4px;border-top:1px solid var(--line);font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .highlights svg{width:21px;height:21px;color:var(--accent)}
 .highlights b{font-size:15px;color:var(--ink);max-width:100%;margin:auto 0}
-.comparison-smartphone .swap-models{top:29%}
-.comparison-smartphone .spec-grid thead th{background:white;color:var(--ink);border-bottom:3px solid var(--line)}
-.comparison-smartphone .spec-grid thead th:nth-child(2){color:#007869;border-bottom-color:var(--a)}
-.comparison-smartphone .spec-grid thead th:nth-child(3){color:#3654bc;border-bottom-color:var(--b)}
+:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .swap-models{top:29%}
+:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .spec-grid thead th{background:white;color:var(--ink);border-bottom:3px solid var(--line)}
+:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .spec-grid thead th:nth-child(2){color:#007869;border-bottom-color:var(--a)}
+:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .spec-grid thead th:nth-child(3){color:#3654bc;border-bottom-color:var(--b)}
 .spec-grid .thumb{display:inline-block;vertical-align:middle;margin-right:10px;width:32px;height:40px}
 #photo-viewer .zoomed{height:min(57dvh,610px)}
 #photo-viewer small{display:block;text-align:center;margin:10px auto;overflow-wrap:anywhere}
@@ -300,25 +300,25 @@ dialog section button:has(.thumb){min-height:60px}
  .highlights span{font-size:11px;padding:10px 3px}
  .highlights b{font-size:12px}
  .highlights svg{width:17px;height:17px}
- .comparison-smartphone .product-name{font-size:15px}
- .comparison-smartphone .configuration{font-size:11px}
+ :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .product-name{font-size:15px}
+ :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .configuration{font-size:11px}
  .compare-tools{gap:5px;margin-bottom:12px}
  .compare-tools button{font-size:12px;padding:8px 7px;gap:4px}
- .comparison-smartphone .swap-models{top:18%}
+ :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .swap-models{top:18%}
  .spec-grid .thumb{display:block;margin:0 auto 4px;height:28px}
- .comparison-smartphone .spec-grid thead th{padding:7px 3px;font-size:12px}
+ :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .spec-grid thead th{padding:7px 3px;font-size:12px}
 }
 @media(max-height:500px){.spec-grid .thumb{display:none}}
 @supports (grid-template-rows:subgrid){
- .comparison-smartphone .products>.product:not(.add-product){display:grid;grid-template-columns:minmax(0,1fr);grid-row:1/span 5;grid-template-rows:subgrid;justify-items:center;row-gap:9px}
- .comparison-smartphone .products>.product:nth-child(3){grid-column:2}
- .comparison-smartphone .products>.add-product{grid-row:1/span 5;grid-column:2}
+ :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .products>.product:not(.add-product){display:grid;grid-template-columns:minmax(0,1fr);grid-row:1/span 5;grid-template-rows:subgrid;justify-items:center;row-gap:9px}
+ :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .products>.product:nth-child(3){grid-column:2}
+ :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .products>.add-product{grid-row:1/span 5;grid-column:2}
  .product .configuration{grid-row:3}
  .product .product-name{grid-row:2}
  .product .highlights{grid-row:4/-1;align-self:stretch;justify-self:stretch;grid-template-rows:subgrid;row-gap:9px;margin-top:0}
  .highlights span{align-self:stretch}
  @media(max-width:700px){
-  .comparison-smartphone .products>.product:not(.add-product),.comparison-smartphone .products>.add-product{grid-row:1/span 6}
+  :is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .products>.product:not(.add-product),:is(.comparison-smartphone,.comparison-cpu,.comparison-gpu) .products>.add-product{grid-row:1/span 6}
  }
 }
 .rank-sort{display:flex;align-items:stretch;gap:6px;max-width:100%;min-width:0}
@@ -326,3 +326,19 @@ dialog section button:has(.thumb){min-height:60px}
 #rank-order{font-size:21px;padding:0;width:44px;min-height:44px;flex:none;justify-content:center;color:var(--green)}
 #rank-order:hover{background:var(--soft)}
 @media(max-width:700px){.rank-sort{width:100%}}
+
+.hardware-bars{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));gap:22px 30px;border-top:1px solid var(--line);margin-top:16px;padding-top:18px}
+.hardware-bars>div{min-width:0}
+.measure{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:6px 12px;margin-top:12px;font-size:14px}
+.measure span{overflow-wrap:anywhere}
+.measure .track{grid-column:1/-1}
+:is(.comparison-cpu,.comparison-gpu) .product .device-art{margin-block:28px;transform:scale(1.32)}
+:is(.comparison-cpu,.comparison-gpu) .product .art-gpu{margin-block:36px}
+:is(.comparison-cpu,.comparison-gpu) .swap-models{top:19%}
+:is(.comparison-cpu,.comparison-gpu) .product-name{overflow-wrap:anywhere}
+@media(max-width:700px){
+ :is(.comparison-cpu,.comparison-gpu) .product .device-art{margin-block:10px;transform:scale(.88)}
+ .comparison-gpu .product .art-gpu{margin-block:18px;transform:scale(.72)}
+ :is(.comparison-cpu,.comparison-gpu) .swap-models{top:13%}
+ .measure{font-size:13px}
+}
