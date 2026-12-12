@@ -104,32 +104,40 @@ function shortName(category,name){
  return (category==='gpu'?gpuMemoryLabels.get(name):undefined)??baseName(category,name)
 }
 const hiddenPhoneFields=['Вне списка смартфонов','Другая запись смартфона','Скрытая модификация Xiaomi','Вне каталога Xiaomi','Скрытая модификация Samsung','Вне каталога Samsung','Скрытая модификация Huawei','Вне каталога Huawei']
-const mobileAliases=new Map()
-for(const [old,spec] of Object.entries(parts.smartphone)){
- const target=spec['Другая запись смартфона']
- if(!target||old.length>65||/\b(?:GB|TB|SIM|LTE-A|TD-LTE|edition)\b/i.test(old))continue
- if(!mobileAliases.has(target))mobileAliases.set(target,new Set())
- mobileAliases.get(target).add(norm(old))
+const searchIndexes=new Map()
+function searchIndex(c){
+ if(searchIndexes.has(c))return searchIndexes.get(c)
+ const mobileAliases=new Map()
+ if(c==='smartphone')for(const [old,spec] of Object.entries(parts.smartphone)){
+  const target=spec['Другая запись смартфона']
+  if(!target||old.length>65||/\b(?:GB|TB|SIM|LTE-A|TD-LTE|edition)\b/i.test(old))continue
+  if(!mobileAliases.has(target))mobileAliases.set(target,new Set())
+  mobileAliases.get(target).add(norm(old))
+ }
+ const entries=names[c].filter(n=>c!=='smartphone'||!hiddenPhoneFields.some(field=>parts[c][n][field])).map(n=>{
+  const vendor=parts[c]?.[n]?.Разработчик??(/^GeForce/i.test(n)?'NVIDIA':/^Radeon/i.test(n)?'AMD':'')
+  const alternate=c==='smartphone'?mobileAliases.get(n):null
+  return {c,n,label:shortName(c,n),key:alternate?[norm(n),...alternate].join(' '):norm(n),vendor:norm(vendor)}
+ })
+ const phonesByLabel=new Map()
+ const curatedPhone=entry=>Boolean(entry&&(
+  parts.smartphone[entry.n]?.['Модель смартфона']||parts.smartphone[entry.n]?.['Название Samsung']||parts.smartphone[entry.n]?.['Название Xiaomi']||parts.smartphone[entry.n]?.['Название Huawei']
+ ))
+ for(const entry of entries){
+  if(entry.c!=='smartphone')continue
+  const key=norm(entry.label)
+  const preferred=phonesByLabel.get(key)
+  if(!preferred||Number(curatedPhone(entry))>Number(curatedPhone(preferred))||
+   (curatedPhone(entry)===curatedPhone(preferred)&&entry.n.length<preferred.n.length))phonesByLabel.set(key,entry)
+ }
+ const catalogEntries=entries.filter(entry=>entry.c!=='smartphone'||phonesByLabel.get(norm(entry.label))===entry)
+ const comparePhoneLabels=new Intl.Collator('ru',{numeric:true}).compare
+ const phonePickerEntries=entries.filter(entry=>entry.c==='smartphone')
+  .sort((a,b)=>comparePhoneLabels(a.label,b.label))
+ const index={entries,catalogEntries,phonePickerEntries,phonesByLabel}
+ searchIndexes.set(c,index)
+ return index
 }
-const entries=Object.keys(labels).flatMap(c=>names[c].filter(n=>c!=='smartphone'||!hiddenPhoneFields.some(field=>parts[c][n][field])).map(n=>{
- const vendor=parts[c]?.[n]?.Разработчик??(/^GeForce/i.test(n)?'NVIDIA':/^Radeon/i.test(n)?'AMD':'')
- const alternate=c==='smartphone'?mobileAliases.get(n):null
- return {c,n,label:shortName(c,n),key:alternate?[norm(n),...alternate].join(' '):norm(n),vendor:norm(vendor)}
-}))
-const phonesByLabel=new Map()
-const curatedPhone=entry=>Boolean(entry&&(
- parts.smartphone[entry.n]?.['Модель смартфона']||parts.smartphone[entry.n]?.['Название Samsung']||parts.smartphone[entry.n]?.['Название Xiaomi']||parts.smartphone[entry.n]?.['Название Huawei']
-))
-for(const entry of entries){
- if(entry.c!=='smartphone')continue
- const key=norm(entry.label)
- const preferred=phonesByLabel.get(key)
- if(!preferred||Number(curatedPhone(entry))>Number(curatedPhone(preferred))||
-  (curatedPhone(entry)===curatedPhone(preferred)&&entry.n.length<preferred.n.length))phonesByLabel.set(key,entry)
-}
-const catalogEntries=entries.filter(entry=>entry.c!=='smartphone'||phonesByLabel.get(norm(entry.label))===entry)
-const phonePickerEntries=entries.filter(entry=>entry.c==='smartphone')
- .sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))
 function queryScore(query){
  const terms=(query.toLowerCase().match(/[\p{L}]+|\d+|\+/gu)??[]).map(word=>norm(Object.hasOwn(aliases,word)?aliases[word]:word))
  const needle=terms.join('')
@@ -142,6 +150,8 @@ function queryScore(query){
  }
 }
 function pick(title,category,choose,exclude){
+ const index=category?searchIndex(category):null
+ const entries=index?.entries??Object.keys(labels).flatMap(c=>searchIndex(c).entries)
  $('dialog strong').textContent=title
  const input=$('dialog input')
  const list=$('dialog section')
@@ -149,10 +159,10 @@ function pick(title,category,choose,exclude){
  const display=()=>{
   const score=queryScore(input.value)
   const buckets=Array.from({length:6},()=>new Set())
-  for(const entry of category==='smartphone'?phonePickerEntries:entries){
+  for(const entry of category==='smartphone'?index.phonePickerEntries:entries){
    if((category&&entry.c!==category)||entry.n===exclude)continue
    const bucket=buckets[Math.max(score(entry.key,entry.vendor),score(norm(entry.label),entry.vendor))]
-   if(bucket!==buckets[0])bucket.add(entry.c==='smartphone'&&entry.n!==input.value?phonesByLabel.get(norm(entry.label)):entry)
+   if(bucket!==buckets[0])bucket.add(entry.c==='smartphone'&&entry.n!==input.value?searchIndex(entry.c).phonesByLabel.get(norm(entry.label)):entry)
   }
   const results=[...new Set(buckets.reverse().flatMap(bucket=>[...bucket]))].filter(entry=>entry.n!==exclude)
   let rendered=0
@@ -222,6 +232,7 @@ function home(){
  else deviceRanking(type)
 }
 function deviceRanking(category){
+ const {catalogEntries}=searchIndex(category)
  const settings={
   cpu:['Рейтинг процессоров',[['Ядра','Ядра'],['Потоки','Потоки']]],
   smartphone:['Рейтинг смартфонов',[['Geekbench 6 · все ядра','Geekbench 6 · все ядра'],['Geekbench 6 · одно ядро','Geekbench 6 · одно ядро']]],
@@ -303,6 +314,7 @@ function ranking(){
  $('#rows').onclick=e=>{if(e.target.closest('[data-more]')){limit+=30;renderRows()}}
 }
 function catalog(c){
+ const {catalogEntries}=searchIndex(c)
  const spec=n=>parts[c][n]
  const numeric=(n,field)=>parseFloat(String(spec(n)[field]??'').replace(',','.'))
  const year=n=>Number((spec(n)['Дата выхода']??spec(n)['Год выхода']??'').match(/\b(?:19|20)\d{2}\b/)?.[0])
@@ -545,7 +557,7 @@ function details(models){
   `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"?({"Память":"Видеопамять","Корпус и размеры":"Корпус"}[group]??group):group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
  const priority=t=>t.base?-3:t.estimate?-2:t.predictions?1-Object.keys(t.predictions).length:t.direct?3:2
- const tests=type==='gpu'?names.game.flatMap(name=>gamePresets(games[name])
+ const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
  main.innerHTML=`<article class="comparison"><a class="back" href="#${type}">← ${labels[type]}</a><div class="compare-intro"><h1>${models.length===1?esc(shortName(type,models[0])):'Сравнение моделей'}</h1>
@@ -578,12 +590,16 @@ function details(models){
   const sourceFilter=$('#test-type')
   const size=$('#fps-size'),qualityFilter=$('#fps-quality')
   const choices=new Map()
-  const filters=tests.map(({name,test})=>{
-   const [label,res]=test.preset.split('|')
+  function describe(preset){
+   const [label,res]=preset.split('|')
    const displayQuality=qualityLabel(label)
-   const quality=displayQuality.toLowerCase()
-   return {name,test,res,quality,displayQuality}
-  })
+   return {res,quality:displayQuality.toLowerCase(),displayQuality}
+  }
+  const extraModes=Object.keys(presetFactors).map(describe)
+  const filters=tests.map(({name,test})=>({
+   name,test,key:norm(name),...describe(test.preset),
+   expandable:test.estimate&&isPresetBase(test)&&Object.values(games[name].presets).every(t=>t.estimate)
+  }))
   const levels=['minimum','ultra low','very low','low','medium','high','very high','ultra','ultra high','maximum','extreme','atomic']
   function populate(select,entries,label){
    const current=select.value
@@ -594,25 +610,50 @@ function details(models){
   const renderGames=()=>{
    const score=queryScore(search.value)
    const mode=sourceFilter.value
-   const eligible=filters.map(item=>mode==='direct'&&item.test.original?{...item,test:item.test.original}:item)
-    .filter(({name,test})=>(!mode||(mode==='forecast'?test.predictions:mode===(test.estimate?'estimate':test.direct?'direct':'archive')))&&score(norm(name))&&
-    (!mode||mode!=='direct'||models.some(model=>Object.hasOwn(test.results,model)))&&
-    (!shared.checked||models.every(model=>Object.hasOwn(test.results,model))))
-   const sizes=[...new Set(eligible.map(x=>x.res))].sort((a,b)=>parseInt(a)-parseInt(b))
+   const eligible=[]
+   const expandable=[]
+   for(const item of filters){
+    if(search.value&&!score(item.key))continue
+    const test=mode==='direct'&&item.test.original?item.test.original:item.test
+    if(shared.checked&&!models.every(n=>Object.hasOwn(test.results,n)))continue
+    if(mode==='direct'&&!models.some(n=>Object.hasOwn(test.results,n)))continue
+    if(item.expandable&&(!mode||mode==='forecast'||mode==='estimate'))expandable.push(item)
+    const source=test.estimate?'estimate':test.direct?'direct':'archive'
+    if(!mode||(mode==='forecast'?test.predictions:mode===source)){
+     eligible.push(test===item.test?item:{...item,test})
+    }
+   }
+   // The same preset choices apply to every eligible estimate-only game.
+   const modes=expandable.length?eligible.concat(extraModes):eligible
+   const sizes=[...new Set(modes.map(x=>x.res))].sort((a,b)=>parseInt(a)-parseInt(b))
    populate(size,sizes.map(r=>[r,r.replace('x',' x ')]),'Все разрешения')
-   const bySize=eligible.filter(x=>!size.value||x.res===size.value)
-   const qualityNames=new Map(bySize.map(x=>[x.quality,x.displayQuality]))
+   const fitsSize=x=>!size.value||x.res===size.value
+   const qualityNames=new Map(modes.filter(fitsSize).map(x=>[x.quality,x.displayQuality]))
    const qualities=[...qualityNames.keys()]
    const order=q=>levels.includes(q)?levels.indexOf(q):100
    qualities.sort((a,b)=>order(a)-order(b)||a.localeCompare(b,'ru'))
    populate(qualityFilter,qualities.map(q=>[q,qualityNames.get(q)]),'Все настройки')
+   const fits=x=>fitsSize(x)&&(!qualityFilter.value||x.quality===qualityFilter.value)
    const grouped=new Map()
-   for(const {name,test,quality} of bySize){
-    if(qualityFilter.value&&quality!==qualityFilter.value)continue
-    if(!grouped.has(name))grouped.set(name,[])
-    grouped.get(name).push(test)
+   for(const item of eligible){
+    if(!fits(item))continue
+    if(!grouped.has(item.name))grouped.set(item.name,{items:[]})
+    grouped.get(item.name).items.push(item.test)
    }
-   const matches=[...grouped]
+   if(extraModes.some(fits)){
+    for(const {name,test} of expandable){
+     if(!grouped.has(name))grouped.set(name,{items:[]})
+     grouped.get(name).anchor=test
+    }
+   }
+   const matches=[...grouped].slice(0,visible).map(([name,{items,anchor}])=>{
+    if(anchor){
+     for(const variant of gamePresets(games[name])){
+      if(variant.base&&fits(describe(variant.preset)))items.push(scalePreset(variant,models,gpuRatings,anchor))
+     }
+    }
+    return [name,items]
+   })
    const renderCard=([name,items],index)=>{
     const test=items.find(t=>t.preset===choices.get(name))??items[0]
     const {results,preset}=test
@@ -641,8 +682,8 @@ function details(models){
     article.outerHTML=renderCard(matches[index],index)
     cards.querySelector('[data-index="'+index+'"]').focus({preventScroll:true})
    }
-   cards.innerHTML=matches.slice(0,visible).map(renderCard).join('')||'<p>Подходящих результатов нет. Измените поиск или снимите фильтр общих результатов.</p>'
-   if(matches.length>visible){
+   cards.innerHTML=matches.map(renderCard).join('')||'<p>Подходящих результатов нет. Измените поиск или снимите фильтр общих результатов.</p>'
+   if(grouped.size>visible){
     $('.game-cards').insertAdjacentHTML('beforeend','<button class="more" id="more-tests">Показать ещё</button>')
     $('#more-tests').onclick=()=>{visible+=24;renderGames()}
    }

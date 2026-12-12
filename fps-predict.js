@@ -56,10 +56,13 @@ const presetFactors={
  "high|3840x2160": 0.375,
  "low|1024x768": 2.205
 }
+function isPresetBase(test){
+ return test.preset==='Высокие · прогноз PCGameBenchmarks|1920x1080'
+}
 function gamePresets(entry){
  const tests=Object.values(entry.presets)
  if(tests.some(test=>!test.estimate))return tests
- const base=tests.find(test=>/^Высокие · прогноз PCGameBenchmarks[|]1920x1080$/i.test(test.preset))
+ const base=tests.find(isPresetBase)
  if(!base)return tests
  for(const [preset,factor] of Object.entries(presetFactors)){
   const [quality,size]=preset.split('|')
@@ -67,8 +70,7 @@ function gamePresets(entry){
  }
  return tests
 }
-function scalePreset(test,models,ratings){
- const anchor=forecastFPS(test.base,models,ratings)
+function scalePreset(test,models,ratings,anchor=forecastFPS(test.base,models,ratings)){
  const predictions={}
  for(const model of models){
   const fps=Number(anchor.results[model])

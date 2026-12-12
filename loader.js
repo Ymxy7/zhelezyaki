@@ -1,0 +1,30 @@
+function loadScript(path){
+ return new Promise((resolve,reject)=>{
+  const script=document.createElement('script')
+  script.onload=resolve
+  script.onerror=reject
+  script.src=path
+  document.head.append(script)
+ })
+}
+
+async function startCatalog(){
+ try{
+  if(location.protocol==='file:'||!window.DecompressionStream){
+   await loadScript('data.js?v=games-1')
+  }else{
+   const response=await fetch('catalog.bin?v=games-1')
+   if(!response.ok)throw Error('Catalog unavailable')
+   const decoded=response.body.pipeThrough(new DecompressionStream('gzip'))
+   const catalog=await new Response(decoded).json()
+   if(!catalog.parts||!catalog.games)throw Error('Invalid catalog')
+   Object.assign(window,catalog)
+  }
+ }catch(error){
+  await loadScript('data.js?v=games-1')
+ }
+ await loadScript('app.js?v=fast-1')
+}
+startCatalog().catch(()=>{
+ document.querySelector('main').textContent='Не удалось загрузить каталог. Обновите страницу.'
+})
