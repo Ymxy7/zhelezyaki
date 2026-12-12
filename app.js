@@ -321,39 +321,20 @@ function comparisonSummary(models,specs){
  }
  return rows.length?`<div class="summary-panel">${rows.slice(0,2).join('')}</div>`:''
 }
-function gpuSummary(models,tests){
- const shared=Map.groupBy(tests.filter(({test})=>models.every(model=>{
-  const fps=test.results[model]
-  return /^\d+(?:\.\d+)?$/.test(fps)&&Number(fps)>0
- })),({test})=>test.preset)
- const resolutions=[...new Set(['1280x720','1920x1080','2560x1440','3840x2160',
-  ...tests.map(({test})=>test.preset.split('|')[1])])]
-  .sort((a,b)=>parseInt(a)-parseInt(b))
- if(!resolutions.length)return
- const resolution=$('#summary-resolution'),quality=$('#summary-quality'),output=$('#summary-fps')
- resolution.innerHTML=resolutions.map(size=>`<option value="${esc(size)}">${esc(size.replace('x',' × '))}</option>`).join('')
- const preferred=shared.has('ultra|1920x1080')?'ultra|1920x1080':shared.keys().next().value
- resolution.value=preferred?.split('|')[1]??resolutions[0]
- function render(){
-  const common=shared.get(quality.value)??[]
-  if(!common.length){output.innerHTML='<p>Нет общих результатов для этих настроек.</p>';return}
-  const values=models.map(model=>common.reduce((sum,{test})=>sum+Number(test.results[model]),0)/common.length)
-  const max=Math.max(...values)
-  output.innerHTML=`<strong>Средний FPS · общих игр: ${new Set(common.map(({name})=>name)).size}</strong>`+
-   models.map((model,i)=>`<div class="summary-bar model-${i}"><span>${esc(shortName('gpu',model))}</span>
-   <div class="track"><div style="width:${100*values[i]/max}%"></div></div>
-   <b>${values[i].toLocaleString('ru',{maximumFractionDigits:1})} FPS</b></div>`).join('')
- }
- function updatePresets(){
-  const standard=['low','medium','high','ultra'].map(level=>level+'|'+resolution.value)
-  const presets=[...new Set([...standard,...tests.map(({test})=>test.preset).filter(preset=>preset.endsWith('|'+resolution.value))])]
-  quality.innerHTML=presets.map(preset=>`<option value="${esc(preset)}">${esc(qualityLabel(preset.split('|')[0]))}${shared.has(preset)?'':' · нет общих результатов'}</option>`).join('')
-  quality.value=presets.includes(preferred)?preferred:presets.find(preset=>shared.has(preset))??standard.at(-1)
-  render()
- }
- resolution.onchange=updatePresets
- quality.onchange=render
- updatePresets()
+function gpuSummary(models){
+ const scores=models.map(model=>typeof gpuScores==='undefined'?undefined:gpuScores[model])
+ const max=Math.max(0,...scores.map(score=>score?.points??0))
+ const comparable=scores.every(score=>score?.points>0)
+ const rows=models.map((model,i)=>{
+  const score=scores[i]
+  return `<div class="summary-bar model-${i}"><span>${esc(shortName('gpu',model))}</span>
+   <div class="track"><div style="width:${comparable?100*score.points/max:0}%"></div></div>
+   ${score?`<a href="${esc(score.url)}" target="_blank" rel="noopener">${score.points.toLocaleString('ru')} баллов${comparable?` <small>(${(100*score.points/max).toLocaleString('ru',{maximumFractionDigits:2})}%)</small>`:''}</a>`:'<b>Нет данных</b>'}</div>`
+ }).join('')
+ return `<div class="summary-panel gpu-summary">
+  <strong>Общий рейтинг быстродействия</strong><div>${rows}</div>
+  <small>Архив Chaynikam.info${comparable?' · 100% соответствует лучшему результату в паре':''}</small>
+ </div>`
 }
 const specSections={
  'Источники':/^(источник|проверено по)/i,
@@ -409,10 +390,7 @@ function details(models){
  <nav class="section-links" aria-label="Разделы сравнения">${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
  </div>
  
- ${type==='gpu'&&models.length===2&&tests.length?`<div class="summary-panel gpu-summary">
- <div class="test-controls"><select class="select" id="summary-resolution" aria-label="Разрешение"></select>
- <select class="select" id="summary-quality" aria-label="Настройки графики"></select></div>
- <div id="summary-fps" aria-live="polite"></div></div>`:comparisonSummary(models,specs)}
+ ${type==='gpu'&&models.length===2?gpuSummary(models):comparisonSummary(models,specs)}
  ${keys.length?`<section id="specs"><div class="section-head"><h2>Характеристики</h2>${models.length===2?'<label><input id="differences" type="checkbox"> Только различия</label>':''}</div>
  ${table}</section>`:''}
  ${tests.length?`<section id="game-fps"><div class="section-head"><h2>FPS в играх</h2></div>
@@ -422,7 +400,7 @@ function details(models){
  <input id="game-filter" type="search" placeholder="Найти игру" aria-label="Найти игру">
  <div class="game-cards"></div></section>`:''}</article>`
  const differences=$('#differences')
- if(type==='gpu'&&models.length===2&&tests.length)gpuSummary(models,tests)
+
  if(differences)differences.onchange=()=>$('#specs').classList.toggle('only-differences',differences.checked)
  if(tests.length){
   const search=$('#game-filter')
