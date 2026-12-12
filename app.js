@@ -456,6 +456,9 @@ function details(models){
 }
 function route(){
  const [c,...models]=location.hash.slice(1).split('/').map(decodeURIComponent)
+ if(c==='gpu'&&typeof gpuAliases!=='undefined')models.forEach((name,i)=>{
+  if(Object.hasOwn(gpuAliases,name))models[i]=gpuAliases[name]
+ })
  if(c==='smartphone')models.forEach((name,i)=>{
   const phone=parts.smartphone[name]
   models[i]=phone?.['Другая запись смартфона']||phone?.['Скрытая модификация Xiaomi']||phone?.['Скрытая модификация Samsung']||phone?.['Скрытая модификация Huawei']||name
