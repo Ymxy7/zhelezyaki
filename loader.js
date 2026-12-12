@@ -11,9 +11,9 @@ function loadScript(path){
 async function startCatalog(){
  try{
   if(location.protocol==='file:'||!window.DecompressionStream){
-   await loadScript('data.js?v=games-1')
+   await loadScript('data.js?v=fields-5')
   }else{
-   const response=await fetch('catalog.bin?v=games-1')
+   const response=await fetch('catalog.bin?v=fields-5')
    if(!response.ok)throw Error('Catalog unavailable')
    const decoded=response.body.pipeThrough(new DecompressionStream('gzip'))
    const catalog=await new Response(decoded).json()
@@ -21,7 +21,7 @@ async function startCatalog(){
    Object.assign(window,catalog)
   }
  }catch(error){
-  await loadScript('data.js?v=games-1')
+  await loadScript('data.js?v=fields-5')
  }
  await loadScript('app.js?v=phone-spec-4')
 }
