@@ -28,11 +28,7 @@ const main=$('main')
 const encode=encodeURIComponent
 const aliases={райзен:'ryzen',интел:'intel',амд:'amd',нвидиа:'nvidia',радеон:'radeon',рх:'rx',ртх:'rtx',джифорс:'geforce',айфон:'iphone',сяоми:'xiaomi',самсунг:'samsung',снапдрагон:'snapdragon',гта:'grand theft auto',gta:'grand theft auto',киберпанк:'cyberpunk'}
 const norm=s=>s.toLowerCase().replaceAll('+','plus').replace(/[^\p{L}\p{N}]/gu,'')
-function shortName(category,name){
- if(category==='gpu'){
-  const rtx3050=name.match(/^(?:NVIDIA )?GeForce RTX 3050\s*\(?(6|8)\s*GB\)?$/i)
-  if(rtx3050)return 'GeForce RTX 3050 '+rtx3050[1]+' ГБ'
- }
+function baseName(category,name){
  if(category==='smartphone'&&parts.smartphone[name]?.['Модель смартфона'])return parts.smartphone[name]['Модель смартфона']
  if(category==='smartphone'&&parts.smartphone[name]?.['Название Xiaomi'])return parts.smartphone[name]['Название Xiaomi']
  if(category==='smartphone'&&parts.smartphone[name]?.['Название Samsung'])return parts.smartphone[name]['Название Samsung']
@@ -53,6 +49,30 @@ function shortName(category,name){
   .replace(/\s+(?:Founders|Green|Black|Accelerated|Limited|Special|Collector'?s|Anniversary|OC|Gaming|Launch|Developer|Signature|Premium|Extreme|New) Edition\b/gi,'')
   .replace(/\s{2,}/g,' ').trim()||name
  return category==='smartphone'?phoneName(label,parts.smartphone[name]?.Разработчик):label
+}
+const gpuMemoryLabels=new Map()
+const gpuMemoryGroups=new Map()
+for(const [name,spec] of Object.entries(parts.gpu)){
+ const label=baseName('gpu',name)
+ const group=norm(label.replace(/^(?:NVIDIA|AMD|ATI(?: \(AMD\))?|Intel)\s+/i,''))
+ const capacity=name.match(/\b(\d+(?:[.,]\d+)?)\s*(GB|MB|TB)\b/i)
+  ??String(spec['Объём памяти']??'').match(/^\s*(\d+(?:[.,]\d+)?)\s*(GB|MB|TB)\s*$/i)
+ if(!capacity)continue
+ const unit=capacity[2].toUpperCase()
+ const mb=Number(capacity[1].replace(',','.'))*({MB:1,GB:1024,TB:1048576}[unit])
+ if(!(mb>0))continue
+ if(!gpuMemoryGroups.has(group))gpuMemoryGroups.set(group,[])
+ gpuMemoryGroups.get(group).push({name,label,mb})
+}
+for(const group of gpuMemoryGroups.values()){
+ if(new Set(group.map(entry=>entry.mb)).size<2)continue
+ for(const {name,label,mb} of group){
+  const capacity=mb>=1024?mb/1024:mb
+  gpuMemoryLabels.set(name,label+' '+capacity.toLocaleString('ru',{maximumFractionDigits:4})+(mb>=1024?' ГБ':' МБ'))
+ }
+}
+function shortName(category,name){
+ return (category==='gpu'?gpuMemoryLabels.get(name):undefined)??baseName(category,name)
 }
 const hiddenPhoneFields=['Вне списка смартфонов','Другая запись смартфона','Скрытая модификация Xiaomi','Вне каталога Xiaomi','Скрытая модификация Samsung','Вне каталога Samsung','Скрытая модификация Huawei','Вне каталога Huawei']
 const mobileAliases=new Map()
