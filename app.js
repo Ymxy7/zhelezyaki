@@ -205,6 +205,13 @@ const updatePickerViewport=()=>{
 window.visualViewport?.addEventListener('resize',updatePickerViewport)
 window.visualViewport?.addEventListener('scroll',updatePickerViewport)
 $('#close').onclick=()=>dialog.close()
+const menu=$('#menu')
+function setMenu(open){
+ menu.setAttribute('aria-expanded',String(open))
+ $('#categories').classList.toggle('expanded',open)
+}
+menu.onclick=()=>setMenu(menu.getAttribute('aria-expanded')!=='true')
+$('#categories').onclick=()=>setMenu(false)
 $('#search').innerHTML=icon('search')+'Поиск <kbd>/</kbd>'
 $('#search').onclick=()=>pick('Поиск по сайту',null,({c,n})=>go(c,n))
 document.onkeydown=e=>{
@@ -221,12 +228,39 @@ function tabs(){
 function options(){
  return pairs[type].map((n,i)=>`<button class="select" data-slot="${i}"><span>${esc(n?shortName(type,n):'Выберите модель '+(i+1))}</span>${icon('down')}</button>`).join('<button class="vs" title="Поменять местами" data-swap>VS</button>')
 }
+function deviceArt(category,name=''){
+ const spec=parts[category]?.[name]
+ const chip=category==='soc'||category==='gpu'&&spec?.Тип==='Встроенная'
+ const kind=chip?'soc':category
+ const brand=spec?.Разработчик||''
+ const stamp=kind==='soc'?(category==='gpu'?'iGPU':'SoC'):brand||'CPU'
+ return `<i class="device-art art-${kind}" aria-hidden="true"><i>${kind==='cpu'||kind==='soc'?esc(stamp.slice(0,10)):''}</i><i></i></i>`
+}
+function compareCards(models,specs){
+ const fields={
+  cpu:['Сокет','Ядра','Потоки','TDP'],
+  gpu:['Ядро','Объём памяти','Тип памяти','TDP'],
+  smartphone:['Экран','ОЗУ','Аккумулятор','Вес'],
+  soc:['Ядра','Техпроцесс','iGPU']
+ }[type]
+ const stats=fields.filter(k=>specs.some(s=>s[k]&&s[k].length<24)).slice(0,3)
+ const cards=models.map((model,i)=>{
+  const s=specs[i]
+  return `<button class="product" data-slot="${i}" title="Выбрать модель">
+   ${deviceArt(type,model)}
+   <span class="product-name">${esc(shortName(type,model))} ${icon('down')}</span>
+   <span class="facts">${stats.map(k=>`<span><b>${esc(s[k]||'—')}</b>${esc(k)}</span>`).join('')}</span>
+  </button>`
+ })
+ if(models.length===1)cards.push(`<button class="product add-product" data-other>${icon('plus')}Добавить к сравнению</button>`)
+ return `<div class="products">${cards.join(models.length===2?'<button class="swap-models" data-swap title="Поменять местами" aria-label="Поменять местами">'+icon('swap')+'</button>':'')}</div>`
+}
 function home(){
  pairs=homePairs
  main.innerHTML=`<section class="hero"><div class="intro">
- <h1>Сравнение <em>устройств</em></h1>
- ${tabs()}<div class="pair">${options()}</div>
- <button class="primary" data-compare ${pairs[type].every(Boolean)?'':'disabled'}>${icon('swap')}Сравнить</button></div></section>
+ <div class="hero-art" aria-hidden="true">${deviceArt("smartphone")}${deviceArt("gpu")}${deviceArt("cpu")}</div><h1>Сравнение <em>устройств</em></h1>
+ ${tabs()}<div class="compare-action"><div class="pair">${options()}</div>
+ <button class="primary" data-compare ${pairs[type].every(Boolean)?'':'disabled'}>${icon('swap')}Сравнить</button></div></div></section>
  <div id="ranking"></div>`
  if(type==='gpu')ranking()
  else deviceRanking(type)
@@ -369,7 +403,7 @@ function catalog(c){
   const metadata=c==='game'?[games[n].year]:previewFields[c].flatMap(field=>spec(n)[field]?[spec(n)[field]]:[])
   const rating=c==='gpu'?gpuRatings[n]:processorRatings[c]?.[n]
   if(rating)metadata.unshift(ratingText(rating))
-  return `<article class="catalog-item"><a href="#${c}/${encode(n)}" title="${esc(n)}"><span>${esc(title)}<small>${metadata.filter(Boolean).map(esc).join(' · ')}</small></span>${icon('arrow')}</a>
+  return `<article class="catalog-item"><a href="#${c}/${encode(n)}" title="${esc(n)}">${icon(c)}<span>${esc(title)}<small>${metadata.filter(Boolean).map(esc).join(' · ')}</small></span>${icon('arrow')}</a>
   ${c==='game'?'':`<button data-catalog-compare="${esc(n)}" data-category="${c}" aria-label="Сравнить ${esc(title)}" title="Сравнить">${icon('swap')}</button>`}</article>`
  }).join('')||'<p>Ничего не найдено</p>'
  if(items.length>shown){
@@ -552,20 +586,22 @@ function details(models){
  })
  if(type==='gpu')delete groups.Экран
  const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
+ const sections=['Общие сведения',...Object.keys(specSections).slice(1),'Технологии','Источники'].filter(group=>Object.hasOwn(groups,group))
+ const sectionName=group=>type==='gpu'?({'Память':'Видеопамять','Корпус и размеры':'Корпус'}[group]??group):group
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
- ${['Общие сведения',...Object.keys(specSections).slice(1),'Технологии','Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
-  `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"?({"Память":"Видеопамять","Корпус и размеры":"Корпус"}[group]??group):group)}</th></tr>
+ ${sections.map((group,index)=>
+  `<tbody id="group-${index}"><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"?({"Память":"Видеопамять","Корпус и размеры":"Корпус"}[group]??group):group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
  const priority=t=>t.base?-3:t.estimate?-2:t.predictions?1-Object.keys(t.predictions).length:t.direct?3:2
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
- main.innerHTML=`<article class="comparison"><a class="back" href="#${type}">← ${labels[type]}</a><div class="compare-intro"><h1>${models.length===1?esc(shortName(type,models[0])):'Сравнение моделей'}</h1>
- <div class="pair detail">${models.length===2?options():'<button class="primary" data-other>'+icon('plus')+'Добавить к сравнению</button>'}</div>
+ main.innerHTML=`<article class="comparison"><div class="crumb"><a href="#home">Главная</a> / <a href="#${type}">${labels[type]}</a> / ${models.length===2?'Сравнение':'Характеристики'}</div>
+ <div class="compare-intro" id="overview"><h1>${models.map(n=>esc(shortName(type,n))).join(' <em>vs</em> ')}</h1>
+ ${compareCards(models,specs)}
  ${models.some(model=>shortName(type,model)!==model)?`<details class="model-variants"><summary>Исходные названия моделей</summary><ul>${models.map(model=>'<li>'+esc(model)+'</li>').join('')}</ul></details>`:''}
- <nav class="section-links" aria-label="Разделы сравнения">${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
  </div>
- 
+ <nav class="section-links" aria-label="Разделы сравнения"><button data-section="overview">${icon(type)}Обзор</button>${models.length===2?'<button data-section="performance">'+icon('chart')+(type==='smartphone'?'Аккумулятор':'Быстродействие')+'</button>':''}${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${sections.map((g,i)=>`<button class="sub-link" data-section="group-${i}">${esc(sectionName(g))}</button>`).join('')}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
  ${type!=='smartphone'&&models.length===2?ratingSummary(models):comparisonSummary(models,specs)}
  ${keys.length?`<section id="specs"><div class="section-head"><h2>Характеристики</h2>${models.length===2?'<label><input id="differences" type="checkbox"> Только различия</label>':''}</div>
  ${table}</section>`:''}
@@ -580,10 +616,16 @@ function details(models){
  </div>
  <input id="game-filter" type="search" placeholder="Найти игру" aria-label="Найти игру">
  <div class="game-cards"></div></section>`:''}</article>`
+ const panel=$('.summary-panel')
+ if(panel)panel.id='performance'
+ else document.querySelector('[data-section=performance]')?.remove()
  const differences=$('#differences')
 
  if(type!=='smartphone'&&($('#specs')||tests.length))attachNotes()
- if(differences)differences.onchange=()=>$('#specs').classList.toggle('only-differences',differences.checked)
+ if(differences)differences.onchange=()=>{
+  $('#specs').classList.toggle('only-differences',differences.checked)
+  for(const button of document.querySelectorAll('.sub-link'))button.hidden=!document.getElementById(button.dataset.section).getClientRects().length
+ }
  if(tests.length){
   const search=$('#game-filter')
   const shared=$('#shared-tests')
@@ -693,6 +735,7 @@ function details(models){
  }
 }
 function route(){
+ setMenu(false)
  const [c,...models]=location.hash.slice(1).split('/').map(decodeURIComponent)
  if(c==='gpu'&&typeof gpuAliases!=='undefined')models.forEach((name,i)=>{
   if(Object.hasOwn(gpuAliases,name))models[i]=gpuAliases[name]
@@ -712,7 +755,7 @@ function route(){
  else if(!models.length||models.some(n=>!names[c].includes(n)))catalog(c)
  else{
   type=c
-  if(models.length===2)pairs={[c]:models}
+  pairs={[c]:models}
   details(models)
  }
  window.scrollTo(0,0)
@@ -726,7 +769,12 @@ main.onclick=e=>{
   document.querySelectorAll('.body-view').forEach((view,i)=>view.toggleAttribute('hidden',i!==Number(a.body)))
   document.querySelectorAll('[data-body]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn===b)))
  }
- if(a.section)document.getElementById(a.section)?.scrollIntoView()
+ if(a.section){
+  const rail=b.parentElement
+  if(rail.scrollWidth>rail.clientWidth)rail.scrollLeft+=b.getBoundingClientRect().left-rail.getBoundingClientRect().left-12
+  document.getElementById(a.section)?.scrollIntoView()
+  for(const link of document.querySelectorAll('[data-section]'))link.classList.toggle('selected',link===b)
+ }
  const refresh=()=>{
   if($('.hero'))home()
   else go(type,...pairs[type])
