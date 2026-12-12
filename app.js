@@ -483,7 +483,7 @@ function specLabel(key){
  const token=title.match(/FPS|SLI|Тип памяти|Шина памяти|Пропускная способность|FP(?:16|32|64)|L[123]|ROPs?|TMUs?|iGPU|PCIe|HDCP|CUDA|TDP|XMX|NVENC|NVDEC|ECC|LLVM|GPU|CPU|SoC|API|EU|RT|БП|ИИ|ОЗУ|Pixel Rate|Texture Rate/)?.[0]
  if(!token)return esc(title)
  const hint=explanations[token.replace(/s$/,'').replace(/\d+$/,'')]
- return hint?`<button type="button" class="term" data-hint="${esc(hint)}" aria-label="${esc(title)}. Показать пояснение" title="${esc(hint)}">${esc(title)}</button>`:esc(title)
+ return hint?`<button type="button" class="term" data-hint="${esc(hint)}" aria-label="${esc(title)}. Показать пояснение" title="${esc(hint)}">${esc(title)} <span aria-hidden="true">?</span></button>`:esc(title)
 }
 function attachNotes(){
  const note=document.createElement('aside')
