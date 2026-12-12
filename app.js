@@ -326,7 +326,9 @@ function gpuSummary(models,tests){
   const fps=test.results[model]
   return /^\d+(?:\.\d+)?$/.test(fps)&&Number(fps)>0
  })),({test})=>test.preset)
- const resolutions=[...new Set(tests.map(({test})=>test.preset.split('|')[1]))].sort((a,b)=>parseInt(a)-parseInt(b))
+ const resolutions=[...new Set(['1280x720','1920x1080','2560x1440','3840x2160',
+  ...tests.map(({test})=>test.preset.split('|')[1])])]
+  .sort((a,b)=>parseInt(a)-parseInt(b))
  if(!resolutions.length)return
  const resolution=$('#summary-resolution'),quality=$('#summary-quality'),output=$('#summary-fps')
  resolution.innerHTML=resolutions.map(size=>`<option value="${esc(size)}">${esc(size.replace('x',' × '))}</option>`).join('')
@@ -343,9 +345,10 @@ function gpuSummary(models,tests){
    <b>${values[i].toLocaleString('ru',{maximumFractionDigits:1})} FPS</b></div>`).join('')
  }
  function updatePresets(){
-  const presets=[...new Set(tests.map(({test})=>test.preset))].filter(preset=>preset.endsWith('|'+resolution.value))
+  const standard=['low','medium','high','ultra'].map(level=>level+'|'+resolution.value)
+  const presets=[...new Set([...standard,...tests.map(({test})=>test.preset).filter(preset=>preset.endsWith('|'+resolution.value))])]
   quality.innerHTML=presets.map(preset=>`<option value="${esc(preset)}">${esc(qualityLabel(preset.split('|')[0]))}${shared.has(preset)?'':' · нет общих результатов'}</option>`).join('')
-  quality.value=presets.includes(preferred)?preferred:presets.find(preset=>shared.has(preset))??presets[0]
+  quality.value=presets.includes(preferred)?preferred:presets.find(preset=>shared.has(preset))??standard.at(-1)
   render()
  }
  resolution.onchange=updatePresets
@@ -367,19 +370,34 @@ function displaySpec(key,value){
  const months=['Января','Февраля','Марта','Апреля','Мая','Июня','Июля','Августа','Сентября','Октября','Ноября','Декабря']
  return months[month-1]&&day>=1&&day<=31?`${day} ${months[month-1]} ${year} г.`:value
 }
+function gpuReleaseDate(value){
+ const english=value?.match(/^([a-z]{3})[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})$/i)
+ if(!english)return /^\d{4}$/.test(value)?value+' г.':value
+ const month=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'].indexOf(english[1].toLowerCase())+1
+ return month?[english[3],String(month).padStart(2,'0'),english[2].padStart(2,'0')].join('-'):value
+}
 function details(models){
- const specs=models.map(n=>parts[type][n])
+ const specs=models.map(n=>{
+  const spec=parts[type][n]
+  if(type!=='gpu')return spec
+  const {'Год выхода':year,'Дата выхода':date,...properties}=spec
+  return {'Дата выхода':gpuReleaseDate(date||year),...properties}
+ })
 
  const sharedGeekbench7=specs.length===2&&specs.every(spec=>['одно ядро','все ядра'].every(mode=>Number(spec['Geekbench 7 · '+mode])>0))
  const keys=[...new Set(specs.flatMap(Object.keys))].filter(key=>
   ![...hiddenPhoneFields,'Модель смартфона','Название Xiaomi','Название Samsung','Название Huawei','Процессор в Geekbench 7'].includes(key)&&(sharedGeekbench7||!key.includes('Geekbench 7')))
  const properties=type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
- const groups=Object.groupBy(properties,key=>Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения')
+ const groups=Object.groupBy(properties,key=>{
+  if(type==='gpu'&&key==='Видеовыходы')return 'Корпус и размеры'
+  if(type==='gpu'&&/памят|пропускная способность|^шина$/i.test(key))return 'Память'
+  return Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения'
+ })
  if(type==='gpu')delete groups.Экран
- const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${esc(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
+ const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${esc(type==="gpu"&&key==="Частота памяти"?"Частота видеопамяти":key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
  ${['Общие сведения',...Object.keys(specSections).slice(1),'Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
-  `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(group)}</th></tr>
+  `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(type==="gpu"&&group==="Память"?"Видеопамять":group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))):[]
