@@ -1,0 +1,428 @@
+const $=s=>document.querySelector(s)
+const icons={
+ gpu:'M2 5h20v13H2z M5 18v2h9v-2 M6 11.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0 M14 11.5a2.5 2.5 0 1 0 5 0 2.5 2.5 0 1 0-5 0',
+ cpu:'M5 5h14v14H5z M9 9h6v6H9z M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3',
+ smartphone:'M6 2h12v20H6z M11 19h2',
+ soc:'M12 2l10 6-10 6L2 8z M2 12l10 6 10-6 M2 16l10 6 10-6',
+ game:'M8 6h8q4 0 5 6l1 5q0 5-6-1H8q-6 6-6 1l1-5q1-6 5-6 M6 11h4m-2-2v4m7-2h.2m2-2h.2',
+ search:'M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M16 16l6 6',
+ arrow:'M4 12h16m-6-6 6 6-6 6',down:'M6 9l6 6 6-6',
+ chart:'M4 20v-6h3v6z M11 20V9h3v11z M18 20V3h3v17z',
+ swap:'M3 8h17l-4-4M21 16H4l4 4',plus:'M5 12h14M12 5v14'
+}
+const icon=k=>'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'
+const esc=v=>String(v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const labels={gpu:'Видеокарты',cpu:'Процессоры',smartphone:'Смартфоны',soc:'SoC',game:'Игры'}
+const categories=Object.keys(parts)
+const names=Object.fromEntries(categories.map(c=>[c,Object.keys(parts[c])]))
+names.game=Object.keys(games).sort()
+const homePairs=Object.fromEntries(categories.map(c=>[c,['','']]))
+let pairs=homePairs
+let type='gpu',game='Cyberpunk 2077',resolution='1920x1080',limit=12,filter='',ascending=false
+let selectedPreset=''
+const qualityLabel=quality=>({ultra:'Ультра',high:'Высокие',medium:'Средние',low:'Низкие'}[quality]??quality)
+const fpsSource=record=>record.direct?(record.url??record.source):
+ 'https://web.archive.org/web/'+record.stamp+'/'+(record.url??record.source)
+const dialog=$('dialog')
+const main=$('main')
+const encode=encodeURIComponent
+const aliases={райзен:'ryzen',интел:'intel',амд:'amd',нвидиа:'nvidia',радеон:'radeon',рх:'rx',ртх:'rtx',джифорс:'geforce',айфон:'iphone',сяоми:'xiaomi',самсунг:'samsung',снапдрагон:'snapdragon',гта:'grand theft auto',gta:'grand theft auto',киберпанк:'cyberpunk'}
+const norm=s=>s.toLowerCase().replaceAll('+','plus').replace(/[^\p{L}\p{N}]/gu,'')
+function shortName(category,name){
+ if(category==='smartphone'&&parts.smartphone[name]?.['Модель смартфона'])return parts.smartphone[name]['Модель смартфона']
+ if(category==='smartphone'&&parts.smartphone[name]?.['Название Xiaomi'])return parts.smartphone[name]['Название Xiaomi']
+ if(category==='smartphone'&&parts.smartphone[name]?.['Название Samsung'])return parts.smartphone[name]['Название Samsung']
+ if(category==='smartphone'&&parts.smartphone[name]?.['Название Huawei'])return parts.smartphone[name]['Название Huawei']
+ if(category==='game')return name
+ const region='China|Chinese|India|Global|International|Europe|European|Japan|Korea|Russia|USA|US|UK|CN|IN|EU|JP|KR|RU|HK|TW'
+ const metadata=new RegExp('^(?:'+region+'|(?:Global|Chinese|Indian|European) (?:ROM|Version)|(?:Single|Dual|Triple|Nano) SIM|eSIM|\\d+(?:[.,]\\d+)?\\s*(?:GB|MB|KB|TB))$','i')
+ let result=name.replace(/\s*\(([^()]*)\)/g,(part,content)=>metadata.test(content.trim())?'':part)
+  .replace(/\s+#\d+$/,'')
+ if(category==='smartphone'){
+  result=result.replace(/\s+(?:(?:Dual|Single|Triple) SIM|eSIM)\b.*$/i,'').replace(/\s+(?:TD-LTE|FDD-LTE|TD-SCDMA|CDMA2000)\b.*$/i,'')
+  result=result.replace(/\s+(?:Wuthering Waves|Genshin Impact|Harry Potter|Limited|Special|Collector'?s|Anniversary|New|Star Wars|Bespoke|Thom Browne|Olympic|Fan) Edition\b.*$/i,'')
+  result=result.replace(new RegExp('\\s+(?:'+region+')(?=\\s+\\d+\\s*(?:GB|TB)\\b|$)','i'),'')
+ }else if(category==='gpu'){
+  result=result.replace(/\s+[\d.]+\s*(?:GB|MB|KB)$/i,'')
+ }
+ const label=result.replace(/\s+\d+(?:[.,]\d+)?\s*(?:GB|MB|KB|TB)\b(?:\s*[/+]\s*\d+(?:[.,]\d+)?\s*(?:GB|MB|KB|TB)\b)*/gi,'')
+  .replace(/\s+(?:Founders|Green|Black|Accelerated|Limited|Special|Collector'?s|Anniversary|OC|Gaming|Launch|Developer|Signature|Premium|Extreme|New) Edition\b/gi,'')
+  .replace(/\s{2,}/g,' ').trim()||name
+ return category==='smartphone'?phoneName(label,parts.smartphone[name]?.Разработчик):label
+}
+const hiddenPhoneFields=['Вне списка смартфонов','Другая запись смартфона','Скрытая модификация Xiaomi','Вне каталога Xiaomi','Скрытая модификация Samsung','Вне каталога Samsung','Скрытая модификация Huawei','Вне каталога Huawei']
+const mobileAliases=new Map()
+for(const [old,spec] of Object.entries(parts.smartphone)){
+ const target=spec['Другая запись смартфона']
+ if(!target||old.length>65||/\b(?:GB|TB|SIM|LTE-A|TD-LTE|edition)\b/i.test(old))continue
+ if(!mobileAliases.has(target))mobileAliases.set(target,new Set())
+ mobileAliases.get(target).add(norm(old))
+}
+const entries=Object.keys(labels).flatMap(c=>names[c].filter(n=>c!=='smartphone'||!hiddenPhoneFields.some(field=>parts[c][n][field])).map(n=>{
+ const vendor=parts[c]?.[n]?.Разработчик??(/^GeForce/i.test(n)?'NVIDIA':/^Radeon/i.test(n)?'AMD':'')
+ const alternate=c==='smartphone'?mobileAliases.get(n):null
+ return {c,n,label:shortName(c,n),key:alternate?[norm(n),...alternate].join(' '):norm(n),vendor:norm(vendor)}
+}))
+const phonesByLabel=new Map()
+const curatedPhone=entry=>Boolean(entry&&(
+ parts.smartphone[entry.n]?.['Модель смартфона']||parts.smartphone[entry.n]?.['Название Samsung']||parts.smartphone[entry.n]?.['Название Xiaomi']||parts.smartphone[entry.n]?.['Название Huawei']
+))
+for(const entry of entries){
+ if(entry.c!=='smartphone')continue
+ const key=norm(entry.label)
+ const preferred=phonesByLabel.get(key)
+ if(!preferred||Number(curatedPhone(entry))>Number(curatedPhone(preferred))||
+  (curatedPhone(entry)===curatedPhone(preferred)&&entry.n.length<preferred.n.length))phonesByLabel.set(key,entry)
+}
+const catalogEntries=entries.filter(entry=>entry.c!=='smartphone'||phonesByLabel.get(norm(entry.label))===entry)
+const phonePickerEntries=entries.filter(entry=>entry.c==='smartphone')
+ .sort((a,b)=>a.label.localeCompare(b.label,'ru',{numeric:true}))
+function queryScore(query){
+ const terms=(query.toLowerCase().match(/[\p{L}]+|\d+|\+/gu)??[]).map(word=>norm(Object.hasOwn(aliases,word)?aliases[word]:word))
+ const needle=terms.join('')
+ return (key,vendor='')=>{
+  if(!needle)return 1
+  if(key===needle)return 5
+  if(key.startsWith(needle))return 4
+  if(key.includes(needle))return 3
+  return terms.every(term=>key.includes(term)||vendor===term)?2:0
+ }
+}
+function pick(title,category,choose,exclude){
+ $('dialog strong').textContent=title
+ const input=$('dialog input')
+ const list=$('dialog section')
+ input.value=''
+ const display=()=>{
+  const score=queryScore(input.value)
+  const buckets=Array.from({length:6},()=>new Set())
+  for(const entry of category==='smartphone'?phonePickerEntries:entries){
+   if((category&&entry.c!==category)||entry.n===exclude)continue
+   const bucket=buckets[Math.max(score(entry.key,entry.vendor),score(norm(entry.label),entry.vendor))]
+   if(bucket!==buckets[0])bucket.add(entry.c==='smartphone'&&entry.n!==input.value?phonesByLabel.get(norm(entry.label)):entry)
+  }
+  const results=[...new Set(buckets.reverse().flatMap(bucket=>[...bucket]))].filter(entry=>entry.n!==exclude)
+  let rendered=0
+  const appendResults=()=>{
+   if(rendered>=results.length)return
+   const next=results.slice(rendered,rendered+100)
+   list.insertAdjacentHTML('beforeend',next.map(({c,n,label},i)=>`<button data-index="${rendered+i}" title="${esc(n)}">${icon(c)}${esc(label)}<small>${labels[c]}</small></button>`).join(''))
+   rendered+=next.length
+  }
+  list.innerHTML=results.length?'':'<p>Ничего не найдено</p>'
+  appendResults()
+  list.scrollTop=0
+  list.onscroll=()=>{
+   if(list.scrollHeight-list.scrollTop-list.clientHeight<=240)appendResults()
+  }
+  list.onfocusin=e=>{
+   if(Number(e.target.dataset.index)>=rendered-1)appendResults()
+  }
+  list.onclick=e=>{
+   const b=e.target.closest('button')
+   if(b){dialog.close();choose(results[b.dataset.index])}
+  }
+ }
+ input.oninput=display
+ input.onkeydown=e=>{
+  if(e.key==='Enter')$('dialog section button')?.click()
+  if(e.key==='ArrowDown'){e.preventDefault();$('dialog section button')?.focus()}
+ }
+ display()
+ dialog.showModal()
+ updatePickerViewport()
+ if(!window.matchMedia?.('(pointer: coarse)').matches)input.focus()
+}
+const updatePickerViewport=()=>{
+ const viewport=window.visualViewport
+ if(!dialog.open||!viewport)return
+ dialog.style.setProperty('--picker-height',viewport.height+'px')
+ dialog.style.setProperty('--picker-top',viewport.offsetTop+'px')
+}
+window.visualViewport?.addEventListener('resize',updatePickerViewport)
+window.visualViewport?.addEventListener('scroll',updatePickerViewport)
+$('#close').onclick=()=>dialog.close()
+$('#search').innerHTML=icon('search')+'Поиск <kbd>/</kbd>'
+$('#search').onclick=()=>pick('Поиск по сайту',null,({c,n})=>go(c,n))
+document.onkeydown=e=>{
+ if(e.key==='/'&&!dialog.open&&e.target.tagName!=='INPUT'){e.preventDefault();$('#search').click()}
+}
+function go(...args){
+ const url='#'+args.map(encode).join('/')
+ if(location.hash===url)route()
+ else location.hash=url
+}
+function tabs(){
+ return '<div class="tabs">'+categories.map(c=>`<button data-type="${c}" class="${type===c?'active':''}">${icon(c)}${labels[c]}</button>`).join('')+'</div>'
+}
+function options(){
+ return pairs[type].map((n,i)=>`<button class="select" data-slot="${i}"><span>${esc(n?shortName(type,n):'Выберите модель '+(i+1))}</span>${icon('down')}</button>`).join('<button class="vs" title="Поменять местами" data-swap>VS</button>')
+}
+function home(){
+ pairs=homePairs
+ main.innerHTML=`<section class="hero"><img src="gpu.png" alt=""><div class="intro">
+ <h1>Сравнение <em>устройств</em></h1>
+ ${tabs()}<div class="pair">${options()}</div>
+ <button class="primary" data-compare ${pairs[type].every(Boolean)?'':'disabled'}>${icon('swap')}Сравнить</button></div></section>
+ <div id="ranking"></div>`
+ ranking()
+}
+function ranking(){
+ const entry=games[game]
+ const variants=Object.values(entry.presets)
+ const resolutions=[...new Set(variants.map(v=>v.preset.split('|')[1]))].sort((a,b)=>parseInt(a)-parseInt(b))
+ const available=variants.filter(v=>v.preset.endsWith('|'+resolution))
+ const current=available.find(v=>v.preset===selectedPreset)??available.find(v=>v.preset==='ultra|'+resolution)??available[0]
+ const quality=current?.preset.split('|')[0]
+ $('#ranking').innerHTML=`<div class="line heading"><h2>${icon('chart')}Рейтинг видеокарт</h2>
+ <div class="ranking-controls"><button class="select game" data-game>${icon('game')}<span>${esc(game)}</span>${icon('down')}</button>
+ <select class="select" id="resolution" aria-label="Разрешение">${resolutions.map(res=>`<option value="${res}" ${res===resolution?'selected':''}>${res.replace('x',' × ')}${variants.some(v=>v.preset.endsWith('|'+res))?'':' · нет данных'}</option>`).join('')}</select>
+ <select class="select" id="quality" aria-label="Настройки графики" ${available.length?'':'disabled'}>${available.map(v=>`<option value="${esc(v.preset)}" ${v===current?'selected':''}>${esc(qualityLabel(v.preset.split('|')[0]))}</option>`).join('')||'<option>Нет пресетов</option>'}</select></div></div>
+ ${current?`
+ <div class="box"><div class="tools"><div class="filter">${icon('search')}<input type="search" placeholder="Найти видеокарту" aria-label="Найти видеокарту" value="${esc(filter)}"></div>
+ <span>${current.estimate?'Прогноз · PCGameBenchmarks':current.direct?esc(current.board)+' · '+esc(current.cpu):'Замеры и прогнозы · Chaynikam.info'}</span></div>
+ <div class="row head"><span>№</span><span>Видеокарта</span><button data-sort>Средний FPS ${ascending?'↑':'↓'}</button><span></span></div><div id="rows"></div></div>
+ <p>${current.estimate?'Прогноз PCGameBenchmarks · CC BY 4.0':current.direct?'Замеры Open GPU Benchmarks · CC BY 4.0':'Архив Chaynikam.info · замеры и прогнозы'}. Процессор: ${esc(current.cpu ?? 'не указан')}. <a class="back" href="${esc(fpsSource(current))}" target="_blank" rel="noopener">Источник</a></p>`:'<div class="box"><p class="empty">Нет результатов для этого разрешения.</p></div>'}`
+ $('#resolution').onchange=e=>{resolution=e.target.value;limit=12;ranking()}
+ $('#quality').onchange=e=>{selectedPreset=e.target.value;limit=12;ranking()}
+ if(!current)return
+ const {results,source,stamp,alternateSources}=current
+ $('.filter input').oninput=e=>{filter=e.target.value;limit=12;renderRows()}
+ function renderRows(){
+ const list=Object.entries(results).sort((a,b)=>parseFloat(b[1])-parseFloat(a[1]))
+ const max=parseFloat(list[0][1])||1
+ const score=queryScore(filter)
+ const filtered=list.map(([gpu,fps],i)=>({gpu,fps,rank:i+1})).filter(x=>score(norm(x.gpu),norm(parts.gpu[x.gpu]?.Разработчик??'')))
+ if(ascending)filtered.reverse()
+ $('#rows').innerHTML=filtered.slice(0,limit).map(({gpu,fps,rank})=>`
+ <div class="row"><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${esc(shortName("gpu",gpu))}</a>
+ <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div><a href="${esc(fpsSource(alternateSources[gpu]??current))}" target="_blank" rel="noopener" title="Открыть источник FPS">${esc(fps)}</a></div>
+ <button title="Сравнить с другой видеокартой" aria-label="Сравнить ${esc(gpu)}" data-add="${esc(gpu)}">${icon('swap')}</button></div>`).join('')+(filtered.length>limit?'<button class="more" data-more>Показать ещё</button>':'')||'<p class="empty">В этой игре модель не найдена</p>'
+ }
+ renderRows()
+ $('#rows').onclick=e=>{if(e.target.closest('[data-more]')){limit+=30;renderRows()}}
+}
+function catalog(c){
+ const spec=n=>parts[c][n]
+ const numeric=(n,field)=>parseFloat(String(spec(n)[field]??'').replace(',','.'))
+ const year=n=>Number((spec(n)['Дата выхода']??spec(n)['Год выхода']??'').match(/\b(?:19|20)\d{2}\b/)?.[0])
+ const memory=n=>{
+  const raw=spec(n)['Объём памяти']??''
+  return numeric(n,'Объём памяти')*(/gb/i.test(raw)?1024:/kb/i.test(raw)?1/1024:1)
+ }
+ const criteria={
+  gpu:[['Год выпуска',year],['Объём видеопамяти',memory],['TDP',n=>numeric(n,'TDP')],['Техпроцесс',n=>numeric(n,'Техпроцесс')],['Шейдерные блоки',n=>numeric(n,'Шейдерные блоки')],['RT-ядра',n=>numeric(n,'RT-ядра')]],
+  cpu:[['Год выпуска',year],['Количество ядер',n=>numeric(n,'Ядра')],['Количество потоков',n=>numeric(n,'Потоки')],['TDP',n=>numeric(n,'TDP')],['Базовая частота',n=>numeric(n,'Базовая частота')*(/ghz/i.test(spec(n)['Базовая частота'])?1000:1)]],
+  smartphone:[['Год выпуска',year],['Вес',n=>numeric(n,'Вес')],['Диагональ экрана',n=>numeric(n,'Экран')],['Аккумулятор',n=>numeric(n,'Аккумулятор')],['ОЗУ',n=>numeric(n,'ОЗУ')]],
+  soc:[['Год выпуска',year],['Техпроцесс',n=>numeric(n,'Техпроцесс')],['Количество ядер',n=>numeric(n,'Ядра')]],
+  game:[['Год выхода',n=>games[n].year],['Число видеокарт с FPS',n=>Object.keys(games[n].results).length],['Число пресетов',n=>Object.keys(games[n].presets).length]]
+ }[c].filter(([,value])=>names[c].some(n=>Number.isFinite(value(n))))
+ main.innerHTML=`<h2 class="heading">${icon(c)}${labels[c]}</h2><div class="catalog-controls"><input class="catalogSearch" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию">
+ <select class="select" id="catalog-sort" aria-label="Сортировка"><option value="az">Название · А–Я</option><option value="za">Название · Я–А</option>${criteria.map(([label],i)=>`<option value="${i}:desc">${label} ↓</option><option value="${i}:asc">${label} ↑</option>`).join('')}</select></div><div class="catalog-tools"></div><p id="catalog-count" aria-live="polite"></p><div class="catalog"></div>`
+ const vendorOf=n=>String(spec(n).Разработчик??'').trim().toLowerCase()
+ if(c!=='game'){
+  const vendors=new Map()
+  for(const {n:name,c:category} of catalogEntries){
+   if(category!==c)continue
+   const vendor=vendorOf(name)
+   if(vendor&&!vendors.has(vendor))vendors.set(vendor,spec(name).Разработчик)
+  }
+  $('.catalog-tools').innerHTML=`<select class="select" id="vendor-filter" aria-label="Производитель"><option value="">Все производители</option>${[...vendors].sort(([a],[b])=>a.localeCompare(b)).map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select>
+  ${c==='gpu'?'<select class="select" id="gpu-type" aria-label="Тип видеокарты"><option value="">Все типы</option><option>Дискретная</option><option>Встроенная</option></select>':''}`
+ }
+ const vendor=c==='game'?null:$('#vendor-filter')
+ const gpuType=c==='gpu'?$('#gpu-type'):null
+ const sort=$('#catalog-sort')
+ const byName=new Intl.Collator('ru',{numeric:true,sensitivity:'base'}).compare
+ let shown=60
+ const update=()=>{
+ const score=queryScore($('.catalogSearch').value)
+ const items=catalogEntries.filter(x=>x.c===c&&(score(x.key,x.vendor)||score(norm(x.label),x.vendor))).map(x=>x.n).filter(n=>
+  (!vendor?.value||vendorOf(n)===vendor.value)&&(!gpuType?.value||spec(n).Тип===gpuType.value))
+ const [index,direction]=sort.value.split(':')
+ const value=criteria[Number(index)]?.[1]
+ const values=value?new Map(items.map(name=>[name,value(name)])):null
+ items.sort((a,b)=>{
+  if(!values)return sort.value==='za'?byName(b,a):byName(a,b)
+  const left=values.get(a),right=values.get(b)
+  if(!Number.isFinite(left)||!Number.isFinite(right))return Number.isFinite(right)-Number.isFinite(left)||byName(a,b)
+  return (direction==='asc'?left-right:right-left)||byName(a,b)
+ })
+ $('#catalog-count').textContent='Найдено: '+items.length.toLocaleString('ru')
+ const previewFields={smartphone:['Экран','Аккумулятор','SoC'],gpu:['Архитектура','Объём памяти','TDP'],cpu:['Архитектура','Ядра','Сокет'],soc:['Ядра','Техпроцесс','iGPU']}
+ $('.catalog').innerHTML=items.slice(0,shown).map(n=>{
+  const title=shortName(c,n)
+  const metadata=c==='game'?[games[n].year]:previewFields[c].flatMap(field=>spec(n)[field]?[spec(n)[field]]:[])
+  return `<article class="catalog-item"><a href="#${c}/${encode(n)}" title="${esc(n)}"><span>${esc(title)}<small>${metadata.filter(Boolean).map(esc).join(' · ')}</small></span>${icon('arrow')}</a>
+  ${c==='game'?'':`<button data-catalog-compare="${esc(n)}" data-category="${c}" aria-label="Сравнить ${esc(title)}" title="Сравнить">${icon('swap')}</button>`}</article>`
+ }).join('')||'<p>Ничего не найдено</p>'
+ if(items.length>shown){
+  $('.catalog').insertAdjacentHTML('beforeend',`<button class="more" id="catalog-more">Показать ещё · ${shown} из ${items.length}</button>`)
+  $('#catalog-more').onclick=()=>{shown+=60;update()}
+ }
+ }
+ const reset=()=>{shown=60;update()}
+ $('.catalogSearch').oninput=reset
+ sort.onchange=reset
+ if(vendor)vendor.onchange=reset
+ if(gpuType)gpuType.onchange=reset
+ update()
+}
+function comparisonSummary(models,specs,tests){
+ if(models.length<2)return ''
+ const rows=[]
+ function scale(label,values,unit){
+  if(!values.every(number=>Number.isFinite(number)&&number>0))return
+  const max=Math.max(...values)
+  rows.push(`<div class="summary-metric"><strong>${esc(label)}</strong>${models.map((model,i)=>`
+   <div class="summary-bar model-${i}"><span title="${esc(model)}">${esc(shortName(type,model))}</span>
+   <div class="track"><div style="width:${100*values[i]/max}%"></div></div>
+   <b>${values[i].toLocaleString('ru',{maximumFractionDigits:1})} ${unit}</b></div>`).join('')}</div>`)
+ }
+ if(type==='smartphone')return phonePanel(models,specs,scale,rows)
+ if(type==='gpu'){
+  const common=tests.filter(({test})=>test.preset==='ultra|1920x1080'&&models.every(model=>/^\d+(\.\d+)?$/.test(test.results[model])))
+  if(common.length)scale('Средний FPS · 1080p, ультра · общих игр: '+common.length,
+   models.map(model=>common.reduce((sum,{test})=>sum+Number(test.results[model]),0)/common.length),'FPS')
+ }
+ const fields={gpu:['TDP','Шейдерные блоки'],cpu:['Ядра','Потоки','TDP'],soc:['Ядра','Техпроцесс']}
+ for(const field of fields[type]){
+  const values=specs.map(s=>s[field]?.match(/^(\d+(?:[.,]\d+)?)\s*([a-zA-Z]*)$/))
+  if(values.every(v=>v&&v[2]===values[0][2]))scale(field,values.map(v=>Number(v[1].replace(',','.'))),esc(values[0][2]))
+ }
+ return rows.length?`<div class="summary-panel">${rows.slice(0,2).join('')}</div>`:''
+}
+const specSections={
+ 'Источники':/^(источник|проверено по)/i,
+ 'Экран':/экран|диспле|разрешение|яркость|ppi|display|panel|refresh/i,
+ 'Процессор и графика':/^(soc|igpu|tdp|cpu|gpu)$|geekbench|архитектур|ядр|поток|техпроцесс|частот|сокет|шейдер|directx|vulkan/i,
+ 'Память':/памят|озу|кэш|memory|storage|cache/i,
+ 'Камеры':/камер|видеосъ|camera|selfie|megapixel/i,
+ 'Питание':/ёмкость|аккумулятор|заряд|battery|charging/i,
+ 'Корпус и размеры':/вес|габариты|размер|корпуса|материал|разъём|защит|weight|dimension/i
+}
+function displaySpec(key,value){
+ if(!/^(Дата|Год) выхода$/.test(key)||!/^\d{4}-\d{2}-\d{2}$/.test(value))return value
+ const [year,month,day]=value.split('-').map(Number)
+ const months=['Января','Февраля','Марта','Апреля','Мая','Июня','Июля','Августа','Сентября','Октября','Ноября','Декабря']
+ return months[month-1]&&day>=1&&day<=31?`${day} ${months[month-1]} ${year} г.`:value
+}
+function details(models){
+ const specs=models.map(n=>parts[type][n])
+
+ const sharedGeekbench7=specs.length===2&&specs.every(spec=>['одно ядро','все ядра'].every(mode=>Number(spec['Geekbench 7 · '+mode])>0))
+ const keys=[...new Set(specs.flatMap(Object.keys))].filter(key=>
+  ![...hiddenPhoneFields,'Модель смартфона','Название Xiaomi','Название Samsung','Название Huawei','Процессор в Geekbench 7'].includes(key)&&(sharedGeekbench7||!key.includes('Geekbench 7')))
+ const groups=Object.groupBy(keys,key=>Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения')
+ const row=(key,values)=>`<tr class="spec-row${values.length===2&&values.every(Boolean)&&values[0]===values[1]?' same-spec':''}"><th scope="row">${esc(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
+ const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
+ ${['Общие сведения',...Object.keys(specSections).slice(1),'Источники'].filter(group=>Object.hasOwn(groups,group)).map(group=>
+  `<tbody><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(group)}</th></tr>
+  ${groups[group].map(key=>row(key,specs.map(spec=>spec[key]))).join('')}</tbody>`).join('')}</table>`
+ const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
+  .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))):[]
+ main.innerHTML=`<article class="comparison"><a class="back" href="#${type}">← ${labels[type]}</a><div class="compare-intro"><h1>${models.length===1?esc(shortName(type,models[0])):'Сравнение моделей'}</h1>
+ <div class="pair detail">${models.length===2?options():'<button class="primary" data-other>'+icon('plus')+'Добавить к сравнению</button>'}</div>
+ ${models.some(model=>shortName(type,model)!==model)?`<details class="model-variants"><summary>Исходные названия моделей</summary><ul>${models.map(model=>'<li>'+esc(model)+'</li>').join('')}</ul></details>`:''}
+ <nav class="section-links" aria-label="Разделы сравнения">${type==='smartphone'&&models.length===2?'<button data-section="chips">Процессоры</button><button data-section="bodies">Размеры</button>':' '}${keys.length?'<button data-section="specs">Характеристики</button>':''}${tests.length?'<button data-section="game-fps">FPS в играх</button>':''}</nav>
+ </div>
+ 
+ ${comparisonSummary(models,specs,tests)}
+ ${keys.length?`<section id="specs"><div class="section-head"><h2>Характеристики</h2>${models.length===2?'<label><input id="differences" type="checkbox"> Только различия</label>':''}</div>
+ ${table}</section>`:''}
+ ${tests.length?`<section id="game-fps"><div class="section-head"><h2>FPS в играх</h2></div>
+ <p>Полосы сравнивают модели в пределах одного пресета и источника.</p>
+ <div class="test-controls"><label class="shared-toggle" ${models.length===1?'hidden':''}><input id="shared-tests" type="checkbox" ${models.length===2?'checked':''}> Только общие результаты</label>
+ <select class="select" id="test-type" aria-label="Источник результатов"><option value="">Все источники</option><option value="archive">Chaynikam.info</option><option value="direct">Открытые замеры</option><option value="estimate">Прогнозы PCGameBenchmarks</option></select></div>
+ <input id="game-filter" type="search" placeholder="Найти игру" aria-label="Найти игру">
+ <div class="game-cards"></div></section>`:''}</article>`
+ const differences=$('#differences')
+ if(differences)differences.onchange=()=>$('#specs').classList.toggle('only-differences',differences.checked)
+ if(tests.length){
+  const search=$('#game-filter')
+  const shared=$('#shared-tests')
+  const sourceFilter=$('#test-type')
+  let visible=24
+  const renderGames=()=>{
+   const score=queryScore(search.value)
+   const matches=tests.filter(({name,test})=>(!sourceFilter.value||sourceFilter.value===(test.estimate?'estimate':test.direct?'direct':'archive'))&&score(norm(name))&&
+    (!shared.checked||models.every(model=>Object.hasOwn(test.results,model))))
+   $('.game-cards').innerHTML=matches.slice(0,visible).map(({name,test})=>{
+    const {results,preset}=test
+    const [quality,resolution]=preset.split('|')
+    const scale=Math.max(1,...models.map(model=>parseFloat(results[model])||0))
+    const values=models.map(model=>/^\d+(?:\.\d+)?$/.test(results[model])?Number(results[model]):NaN)
+    const delta=values.length===2&&values.every(v=>Number.isFinite(v)&&v>0)?(Math.max(...values)/Math.min(...values)-1)*100:0
+    return `<article class="game-card"><div class="game-card-head"><a href="#game/${encode(name)}/${encode(preset)}">${esc(name)}</a><small>${esc(resolution.replace('x',' × '))}</small></div>
+    <div class="test-meta">${esc(qualityLabel(quality))} <a href="${esc(fpsSource(test))}" target="_blank" rel="noopener">${test.estimate?'Прогноз':test.direct?'Замер':'Архив'}</a></div>
+    ${models.map((model,i)=>`<div class="fps-model model-${i}"><span>${esc(shortName(type,model))}</span><strong>${results[model]?esc(results[model])+' FPS':'Нет данных'}</strong>
+     <div class="track" aria-hidden="true"><div style="width:${100*(parseFloat(results[model])||0)/scale}%"></div></div></div>`).join('')}
+     ${delta>=0.1?`<p class="fps-delta">${esc(shortName(type,models[values.indexOf(Math.max(...values))]))} · +${delta.toFixed(1)}%</p>`:''}</article>`
+   }).join('')||'<p>Подходящих результатов нет. Измените поиск или снимите фильтр общих результатов.</p>'
+   if(matches.length>visible){
+    $('.game-cards').insertAdjacentHTML('beforeend','<button class="more" id="more-tests">Показать ещё</button>')
+    $('#more-tests').onclick=()=>{visible+=24;renderGames()}
+   }
+  }
+  search.oninput=shared.onchange=sourceFilter.onchange=()=>{visible=24;renderGames()}
+  renderGames()
+ }
+}
+function route(){
+ const [c,...models]=location.hash.slice(1).split('/').map(decodeURIComponent)
+ if(c==='smartphone')models.forEach((name,i)=>{
+  const phone=parts.smartphone[name]
+  models[i]=phone?.['Другая запись смартфона']||phone?.['Скрытая модификация Xiaomi']||phone?.['Скрытая модификация Samsung']||phone?.['Скрытая модификация Huawei']||name
+ })
+ $('nav').innerHTML=Object.entries({home:'Главная',...labels}).map(([k,v])=>`<a class="${(c||'home')===k?'current':''}" href="#${k}">${v}</a>`).join('')
+ if(!Object.hasOwn(labels,c))home()
+ else if(c==='game'&&Object.hasOwn(games,models[0])){
+  game=models[0];selectedPreset=Object.hasOwn(games[game].presets,models[1])?models[1]:games[game].preset
+  resolution=selectedPreset.split('|')[1];filter='';limit=12;ascending=false
+  main.innerHTML='<a class="back" href="#game">← Игры</a><div id="ranking"></div>'
+  ranking()
+ }
+ else if(!models.length||models.some(n=>!names[c].includes(n)))catalog(c)
+ else{
+  type=c
+  if(models.length===2)pairs={[c]:models}
+  details(models)
+ }
+ window.scrollTo(0,0)
+}
+main.onclick=e=>{
+ const b=e.target.closest('button')
+ if(!b)return
+ const a=b.dataset
+ if(a.catalogCompare)pick('Сравнить с…',a.category,({n})=>go(a.category,a.catalogCompare,n),a.catalogCompare)
+ if(a.body!==undefined){
+  document.querySelectorAll('.body-view').forEach((view,i)=>view.toggleAttribute('hidden',i!==Number(a.body)))
+  document.querySelectorAll('[data-body]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn===b)))
+ }
+ if(a.section)document.getElementById(a.section)?.scrollIntoView()
+ const refresh=()=>{
+  if($('.hero'))home()
+  else go(type,...pairs[type])
+ }
+ if(a.type){type=a.type;home()}
+ if('slot' in a)pick(labels[type],type,({n})=>{pairs[type][a.slot]=n;refresh()},pairs[type][1-a.slot])
+ if('swap' in a){pairs[type].reverse();refresh()}
+ if('compare' in a&&pairs[type].every(Boolean))go(type,...pairs[type])
+ if('game' in a)pick('Выберите игру','game',({n})=>{
+  if(!$('.hero'))return go('game',n)
+  game=n;selectedPreset='';resolution=games[n].preset.split('|')[1];limit=12;filter='';ascending=false;ranking()
+ })
+ if('sort' in a){ascending=!ascending;ranking()}
+ if(a.add||'other' in a){
+  const first=a.add||decodeURIComponent(location.hash.split('/')[1])
+  const c=a.add?'gpu':type
+  pick('Сравнить с…',c,({n})=>go(c,first,n),first)
+ }
+}
+window.onhashchange=route
+route()
+
+
+
+
+
