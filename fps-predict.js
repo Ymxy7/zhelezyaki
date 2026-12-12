@@ -43,3 +43,36 @@ function forecastFPS(test,models,ratings){
  if(!Object.keys(predictions).length)return test
  return {...test,original:test,predictions,anchorCount:anchors.length,results:{...test.results,...predictions}}
 }
+
+const presetFactors={
+ "low|1920x1080": 1.417,
+ "medium|1920x1080": 1.165,
+ "ultra|1920x1080": 0.848,
+ "ultra|2560x1440": 0.62,
+ "ultra|3840x2160": 0.351,
+ "low|1280x720": 1.732,
+ "medium|1366x768": 1.618,
+ "high|2560x1440": 0.723,
+ "high|3840x2160": 0.375,
+ "low|1024x768": 2.205
+}
+function gamePresets(entry){
+ const tests=Object.values(entry.presets)
+ if(tests.some(test=>!test.estimate))return tests
+ const base=tests.find(test=>/^Высокие · прогноз PCGameBenchmarks[|]1920x1080$/i.test(test.preset))
+ if(!base)return tests
+ for(const [preset,factor] of Object.entries(presetFactors)){
+  const [quality,size]=preset.split('|')
+  tests.push({preset:quality+' · расчёт|'+size,estimate:true,base,factor,source:base.source,url:base.url,direct:true})
+ }
+ return tests
+}
+function scalePreset(test,models,ratings){
+ const anchor=forecastFPS(test.base,models,ratings)
+ const predictions={}
+ for(const model of models){
+  const fps=Number(anchor.results[model])
+  if(fps>0)predictions[model]=String(Math.max(1,Math.round(fps*test.factor)))
+ }
+ return {...test,results:predictions,predictions}
+}
