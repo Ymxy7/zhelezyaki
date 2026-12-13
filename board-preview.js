@@ -477,9 +477,12 @@ const partnerBoards = [
 ]
 boards.push(...partnerBoards)
 if(typeof reviewedBoards!=='undefined')boards.push(...reviewedBoards)
+const boardVendor=g=>g.startsWith('Radeon')?'amd':g.includes('Arc ')?'intel':'nvidia'
+const boardColors={amd:['#911535','#bc3a26'],intel:['#164590','#0674bc'],nvidia:['#21612d','#608105']}
 const boardModels=[...new Set(boards.map(b=>b.gpu))].sort((a,b)=>{
- const family=g=>g.startsWith('Radeon')?1:0
- return family(a)-family(b)||Number(b.match(/\d{4}/)[0])-Number(a.match(/\d{4}/)[0])||b.localeCompare(a,'en',{numeric:true})
+ const family=g=>g.startsWith('Radeon')?1:g.includes('Arc ')?2:0
+ const number=g=>Number(g.match(/\d{3,4}/)?.[0]||0)
+ return family(a)-family(b)||number(b)-number(a)||b.localeCompare(a,'en',{numeric:true})
 })
 function boardLabel(b){return b.review?b.gpu:b.id}
 const boardTabs=active=>`<div class="board-tabs"><a href="#gpu" class="${active?'':'chosen'}">Модели</a><a href="#gpu/boards" class="${active?'chosen':''}">Исполнения</a></div>`
@@ -498,15 +501,15 @@ function boardView(ids){
  <div id="board-results"></div></article>`
  const slots=document.querySelectorAll('.board-slot')
  function showOptions(i,editing=false){
-  const amd=selected[i].startsWith('Radeon')
-  const second=i===1&&amd===selected[0].startsWith('Radeon')
-  slots[i].parentElement.parentElement.style.setProperty(i?'--b':'--a',amd?(second?'#bc3a26':'#911535'):(second?'#608105':'#21612d'))
+  const vendor=boardVendor(selected[i])
+  const second=i===1&&vendor===boardVendor(selected[0])
+  slots[i].parentElement.parentElement.style.setProperty(i?'--b':'--a',boardColors[vendor][second?1:0])
   const block=slots[i].querySelector('.board-options')
   const board=pair[i]
   if(board&&!editing){
    block.innerHTML=`<a class="board-picture" href="${board.photo}" target="_blank" rel="noopener" title="Открыть фото">${boardPhoto(board)}</a>
     <button class="board-choice" type="button"><strong>${board.name}</strong>${icon('down')}<small>${boardLabel(board)}</small></button>
-    <div class="board-metrics"><b>${board.length} мм</b><b>${board.boost?board.boost+' МГц':'—'}</b><span>Длина</span><span>Boost</span></div>`
+    <div class="board-metrics"><b>${board.length} мм</b><b>${board.boost?board.boost+' МГц':board.test.gpuTemp||'—'}</b><span>Длина</span><span>${board.boost?'Boost':'Температура GPU'}</span></div>`
    block.querySelector('button').onclick=()=>showOptions(i,true)
    return
   }
@@ -559,7 +562,7 @@ function boardView(ids){
    ['Температура и шум под нагрузкой'],['Условия теста',x=>x.test.method],['Режим',x=>x.test.mode],
    ['Температура GPU',x=>x.test.gpuTemp],['Температура Hot Spot',x=>x.test.hotspot],['Температура памяти',x=>x.test.memoryTemp],['Уровень шума',x=>x.test.noise],
    ['Тихий режим'],['Профиль BIOS',x=>x.test.quiet],['Температура GPU',x=>x.test.quietTemp],['Температура памяти',x=>x.test.quietMemory],['Уровень шума',x=>x.test.quietNoise],
-   ['Производительность'],['Частота Boost',x=>x.boost,'МГц'],['Игровая частота',x=>x.gameClock,'МГц'],['Тип видеопамяти',x=>parts.gpu[x.gpu]['Тип памяти']],['Шина памяти',x=>x.bus||parts.gpu[x.gpu]['Шина памяти']],
+   ['Производительность'],['Частота Boost',x=>x.boost,'МГц'],['Частота GPU в обзоре',x=>x.frequency,'МГц'],['Игровая частота',x=>x.gameClock,'МГц'],['Тип видеопамяти',x=>x.memory||parts.gpu[x.gpu]?.['Тип памяти']],['Шина памяти',x=>x.bus||parts.gpu[x.gpu]?.['Шина памяти']],
    ['Питание и разъёмы'],['Потребление',x=>x.power,'Вт'],['Рекомендуемый БП',x=>x.psu,'Вт'],['Питание',x=>x.connector||'1 × 16-pin'],['Видеовыходы',x=>x.outputs||'3 × DisplayPort 2.1b, 1 × HDMI 2.1b'],
    ['Источники'],['Спецификация',x=>x.review?undefined:x.source],['Источник частоты Boost',x=>x.clockSource],[a.review||b.review?'Обзор и тест охлаждения':'Тест охлаждения',x=>x.test.url]
   ]
