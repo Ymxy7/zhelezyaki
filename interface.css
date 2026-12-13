@@ -384,14 +384,6 @@ dialog section button:has(.thumb){min-height:60px}
 .home-ranking .row[style*="--rank-accent"] .score .track > div{background:var(--rank-accent)}
 
 /* Neutral homepage controls; vendor colors stay on ranked models. */
-body:has(.home-ranking) header{background:#242628}
-body:has(.home-ranking) header nav{color:#d8d8d8}
-body:has(.home-ranking) header .logo-chip::before,
-body:has(.home-ranking) header .logo-chip::after{background:#f1f1f1}
-body:has(.home-ranking) header .current::after{background:#c9c9c9}
-body:has(.home-ranking) header #search{background:#f7f7f7;color:#373737}
-body:has(.home-ranking) header #search:hover{background:#e5e5e5}
-body:has(.home-ranking) header :focus-visible{outline-color:#dedede}
 body:has(.home-ranking) .hero{background:#f6f6f6;border-color:#dedede;color:#262626}
 body:has(.home-ranking) .hero em{color:inherit}
 body:has(.home-ranking) .hero-art{filter:grayscale(1)}
@@ -406,3 +398,23 @@ body:has(.home-ranking) .hero .primary:disabled{background:#e3e3e3;color:#555}
 body:has(.home-ranking) .hero :focus-visible,
 .home-ranking .heading :focus-visible{outline-color:#666}
 .home-ranking .heading :is(h2,.game) svg{color:#555}
+
+/* Section colors are scoped to the shared header. */
+header{
+ --header-bg:#242628;
+ --header-edge:#373a3d;
+ --header-accent:#f1f1f1;
+ background:linear-gradient(112deg,var(--header-bg) 52%,var(--header-edge));
+}
+header[data-section="gpu"]{--header-bg:#152a1c;--header-edge:#253d24;--header-accent:#b9e880}
+header[data-section="cpu"]{--header-bg:#142847;--header-edge:#233a63;--header-accent:#8dcaff}
+header[data-section="smartphone"]{--header-bg:#342039;--header-edge:#4b2d49;--header-accent:#f1b8df}
+header[data-section="soc"]{--header-bg:#123433;--header-edge:#1d4843;--header-accent:#8de3cd}
+header[data-section="game"]{--header-bg:#38251d;--header-edge:#50352a;--header-accent:#ffc395}
+header nav{color:#e0e0e0}
+header .logo-chip::before,
+header .logo-chip::after,
+header .current::after{background:var(--header-accent)}
+header #search{background:#f7f7f7;color:#373737}
+header #search:hover{background:#e5e5e5}
+header :focus-visible{outline-color:var(--header-accent)}
