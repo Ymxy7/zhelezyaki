@@ -479,6 +479,24 @@ function socVendor(name,spec){
  if(/^(Unisoc|Spreadtrum)\b/i.test(name)) return 'unisoc'
  return name.split(/\s+/)[0].toLowerCase()
 }
+const phoneBrand = (name,spec) => (spec?.Разработчик?.trim() || name.split(/\s+/)[0]).toLowerCase()
+let phoneVendorColors
+function smartphoneColors(){
+ if(phoneVendorColors) return phoneVendorColors
+ const brands = [...new Set(Object.entries(parts.smartphone).map(([name,spec])=>phoneBrand(name,spec)))].sort()
+ const familiarHues = new Map([
+  ['apple',215],['samsung',232],['xiaomi',26],['huawei',350],
+  ['google',147],['oneplus',8],['oppo',171],['vivo',259]
+ ])
+ phoneVendorColors = Object.fromEntries(brands.map((brand,i)=>{
+  const hue = familiarHues.get(brand) ?? ((i*137.508+41)%360).toFixed(2)
+  return [brand,[
+   `hsl(${hue} 70% 31%)`,`hsl(${hue} 48% 40%)`,
+   `hsl(${hue} 78% 24%)`,`hsl(${hue} 74% 60%)`
+  ]]
+ }))
+ return phoneVendorColors
+}
 function compareCards(models,specs){
  const stats=['Ядра','Техпроцесс','iGPU'].filter(k=>specs.some(s=>s[k]&&s[k].length<24))
  const cards=models.map((model,i)=>{
@@ -933,8 +951,9 @@ function details(models){
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
- const vendorColors = type === 'soc' ? socVendorColors : gpuVendorColors
+ const vendorColors = type === 'smartphone' ? smartphoneColors() : type === 'soc' ? socVendorColors : gpuVendorColors
  const vendors = models.map(name=>{
+  if(type === 'smartphone') return phoneBrand(name,parts.smartphone[name])
   if(type === 'soc') return socVendor(name,parts.soc[name])
   if(type === 'gpu') return gpuVendor(name,parts.gpu[name]||{})
   if(type !== 'cpu') return ''

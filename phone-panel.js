@@ -55,9 +55,9 @@ function phonePanel(models,specs,scale,rows){
      if(/iPhone (?:6s?|7|8|SE)\b/i.test(model))r=10
      if(modernIphone)r=Math.min(w*.19,15)
      if(side)r=Math.min(t/2,1.6)
-     const color=i?'#62d1ff':'#b2ed59'
+     const color=i?'var(--gpu-second-bar,var(--b,#62d1ff))':'var(--gpu-first-bar,var(--a,#b2ed59))'
      return `<g transform="translate(${x} ${h-height})">
-      <rect width="${side?t:w}" height="${height}" rx="${r}" fill="${over?color:'#101e2b'}" fill-opacity="${over?.1:1}" stroke="${color}" stroke-width="1" ${over&&i?'stroke-dasharray="3 1"':''}/>
+      <rect width="${side?t:w}" height="${height}" rx="${r}" fill="${over?color:'#101e2b'}" fill-opacity="${over?.1:1}" stroke="color-mix(in srgb,${color} 68%,white)" stroke-width="1" ${over&&i?'stroke-dasharray="3 1"':''}/>
       ${side||over?'':`<rect x="1.6" y="1.6" width="${w-3.2}" height="${height-3.2}" rx="${Math.max(1,r-1.6)}" fill="url(#wall${i})"/>
       ${pill?`<rect x="${w/2-10}" y="3.2" width="20" height="5.6" rx="3" fill="#0c1521"/>`:modernIphone?`<rect x="${w/2-11}" y="1.6" width="22" height="5" rx="2.5" fill="#0c1521"/>`:/Galaxy S2[2-6]/.test(model)?`<circle cx="${w/2}" cy="5" r="1.65" fill="#0c1521"/>`:''}
       <text x="${w/2}" y="${height/2}" text-anchor="middle" fill="white" font-size="${Math.min(7,w/7)}" font-weight="600">${fmt(height)}</text>
@@ -68,7 +68,7 @@ function phonePanel(models,specs,scale,rows){
   }).join('')
   const delta=['Высота','Ширина','Толщина'].map((l,i)=>l+' · '+fmt(Math.abs(bodies[0][i]-bodies[1][i]))+' мм')
   return `<div class="body-modes">${modes.map((m,i)=>`<button data-body="${i}" aria-pressed="${!i}">${m}</button>`).join('')}</div>
-  <div class="body-stage"><svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>${['#7fae35','#299ed4'].map((c,i)=>`<linearGradient id="wall${i}" x2=".85" y2="1"><stop stop-color="${c}"/><stop offset=".48" stop-color="#173149"/><stop offset=".5" stop-color="#101f33"/><stop offset="1" stop-color="${c}"/></linearGradient>`).join('')}</defs></svg>${pictures}</div>
+  <div class="body-stage"><svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>${['var(--gpu-first-bar,var(--a,#7fae35))','var(--gpu-second-bar,var(--b,#299ed4))'].map((c,i)=>`<linearGradient id="wall${i}" x2=".85" y2="1"><stop stop-color="${c}"/><stop offset=".48" stop-color="#173149"/><stop offset=".5" stop-color="#101f33"/><stop offset="1" stop-color="${c}"/></linearGradient>`).join('')}</defs></svg>${pictures}</div>
   ${duo((s,i)=>bodies[i].map(fmt).join(' × ')+' мм')}
   <small>Разница в размерах</small><div class="body-delta">${delta.map(t=>'<span>'+t+'</span>').join('')}</div>
   <small>Высота × ширина × толщина. Масштаб общий для обеих моделей. Форма углов и рамки показаны условно.</small>`

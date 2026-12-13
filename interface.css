@@ -366,13 +366,16 @@ dialog section button:has(.thumb){min-height:60px}
 .product [data-zoom]:has(.hardware-photo){display:block;white-space:normal;min-width:0}
 .product [data-zoom] .photo-example{width:100%;margin:0;white-space:normal;font-weight:400}
 .hardware-photo.portrait[src$="/sd-8-gen-2-social"]{object-fit:cover}
-:is(.comparison-gpu,.comparison-cpu,.comparison-soc)[style] .spec-grid thead th:nth-child(2){color:var(--a)}
-:is(.comparison-gpu,.comparison-cpu,.comparison-soc)[style] .spec-grid thead th:nth-child(3){color:var(--b)}
-:is(.comparison-gpu,.comparison-cpu,.comparison-soc)[style] .spec-grid .spec-row td:first-of-type{background:color-mix(in srgb,var(--a) 7%,white)}
-:is(.comparison-gpu,.comparison-cpu,.comparison-soc)[style] .spec-grid .spec-row td:nth-of-type(2){background:color-mix(in srgb,var(--b) var(--gpu-second-tint,7%),white)}
-:is(.comparison-gpu,.comparison-cpu,.comparison-soc)[style] .model-0 .track div{background:var(--gpu-first-bar,var(--a))}
-:is(.comparison-gpu,.comparison-cpu,.comparison-soc)[style] .model-1 .track div{background:var(--gpu-second-bar,var(--b))}
+:is(.comparison-gpu,.comparison-cpu,.comparison-soc,.comparison-smartphone)[style] .spec-grid thead th:nth-child(2){color:var(--a)}
+:is(.comparison-gpu,.comparison-cpu,.comparison-soc,.comparison-smartphone)[style] .spec-grid thead th:nth-child(3){color:var(--b)}
+:is(.comparison-gpu,.comparison-cpu,.comparison-soc,.comparison-smartphone)[style] .spec-grid .spec-row td:first-of-type{background:color-mix(in srgb,var(--a) 7%,white)}
+:is(.comparison-gpu,.comparison-cpu,.comparison-soc,.comparison-smartphone)[style] .spec-grid .spec-row td:nth-of-type(2){background:color-mix(in srgb,var(--b) var(--gpu-second-tint,7%),white)}
+:is(.comparison-gpu,.comparison-cpu,.comparison-soc,.comparison-smartphone)[style] .model-0 .track div{background:var(--gpu-first-bar,var(--a))}
+:is(.comparison-gpu,.comparison-cpu,.comparison-soc,.comparison-smartphone)[style] .model-1 .track div{background:var(--gpu-second-bar,var(--b))}
 
 .comparison-soc[style] .spec-grid thead th{background:white;color:var(--ink)}
 .comparison-soc[style] .spec-grid thead th:nth-child(2){color:var(--a);border-bottom:3px solid var(--a)}
 .comparison-soc[style] .spec-grid thead th:nth-child(3){color:var(--b);border-bottom:3px solid var(--b)}
+
+.comparison-smartphone[style] .phones-panel .handset{--accent:var(--a)}
+.comparison-smartphone[style] .phones-panel .handset-1{--accent:var(--b)}
