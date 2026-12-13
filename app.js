@@ -1233,7 +1233,7 @@ function route(){
  }
  const [category,...namesInPath]=path
  const c=Object.hasOwn(labels,category)?category:'home'
- const keys=c==='home'?homeSections(type):dependencies(c,!!namesInPath.length)
+ const keys=c==='gpu'&&namesInPath[0]==='boards'?['gpu']:c==='home'?homeSections(type):dependencies(c,!!namesInPath.length)
  $('#search').disabled=true
  main.setAttribute('aria-busy','true')
  const task=withSections(keys,()=>renderRoute(c,namesInPath))
@@ -1256,14 +1256,18 @@ function renderRoute(c,models){
   models[i]=phone?.['Другая запись смартфона']||phone?.['Скрытая модификация Xiaomi']||phone?.['Скрытая модификация Samsung']||phone?.['Скрытая модификация Huawei']||name
  })
  $('nav').innerHTML=Object.entries({home:'Главная',...labels}).map(([k,v])=>`<a class="${(c||'home')===k?'current':''}" href="#${k}">${v}</a>`).join('')
- if(!Object.hasOwn(labels,c))home()
+ if(c==='gpu'&&models[0]==='boards')boardView(models.slice(1))
+ else if(!Object.hasOwn(labels,c))home()
  else if(c==='game'&&Object.hasOwn(games,models[0])){
   game=models[0];selectedPreset=gamePresets(games[game]).some(test=>test.preset===models[1])?models[1]:games[game].preset
   resolution=selectedPreset.split('|')[1];filter='';limit=12;ascending=false
   main.innerHTML='<a class="back" href="#game">← Игры</a><div id="ranking"></div>'
   ranking()
  }
- else if(!models.length||models.some(n=>!names[c].includes(n)))catalog(c)
+ else if(!models.length||models.some(n=>!names[c].includes(n))) {
+  catalog(c)
+  if(c==='gpu')main.querySelector('h2').insertAdjacentHTML('afterend',boardTabs(false))
+ }
  else{
   type=c
   if(models.length>2||models[0]===models[1]){
@@ -1272,6 +1276,7 @@ function renderRoute(c,models){
   }
   pairs={[c]:models}
   details(models)
+  if(c==='gpu')for(const model of models.filter(n=>boardModels.includes(n)))main.querySelector('.compare-tools').insertAdjacentHTML('beforeend','<a class="board-jump" href="#gpu/boards/'+encode(model)+'">Сравнить исполнения '+esc(shortName(c,model))+'</a>')
  }
  window.scrollTo(0,0)
 }
