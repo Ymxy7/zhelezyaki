@@ -82,13 +82,13 @@ function catalogError(){
 }
 async function startCatalog(){
  if(localCatalog){
-  await loadScript('data.js?v=fields-6')
+  await loadScript('data.js?v=verified-2')
  }else{
   window.parts={gpu:{},cpu:{},smartphone:{},soc:{}}
   window.processorRatings={}
   window.games={}
  }
- await loadScript('app.js?v=split-1')
+ await loadScript('app.js?v=verified-2')
  if(typeof route!=='function')throw Error('Application unavailable')
 }
 startCatalog().catch(catalogError)

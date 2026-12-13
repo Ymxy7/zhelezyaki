@@ -1,7 +1,7 @@
 const catalogFiles = {
-  "gpu": "catalog/gpu-616e4c9f9eaa.bin",
-  "cpu": "catalog/cpu-b9f6e1fbf6c6.bin",
-  "smartphone": "catalog/smartphone-ec1a7c094e69.bin",
+  "gpu": "catalog/gpu-ee4fb5fe223a.bin",
+  "cpu": "catalog/cpu-a0f9d763b363.bin",
+  "smartphone": "catalog/smartphone-b34270db015d.bin",
   "soc": "catalog/soc-f63305038c43.bin",
   "featured": "catalog/featured-8e7515bfd9fe.bin",
   "game": "catalog/game-50dbadbcb388.bin",
