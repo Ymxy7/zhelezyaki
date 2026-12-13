@@ -1129,7 +1129,7 @@ function route(){
  if(viewer.open)viewer.close()
  setMenu(false)
  const [c,...models]=location.hash.slice(1).split('/').map(decodeURIComponent)
- header.dataset.section = Object.hasOwn(labels,c) ? c : 'home'
+ document.querySelector("header").dataset.section = Object.hasOwn(labels,c) ? c : 'home'
  if(c==='gpu'&&typeof gpuAliases!=='undefined')models.forEach((name,i)=>{
   if(Object.hasOwn(gpuAliases,name))models[i]=gpuAliases[name]
  })
