@@ -443,7 +443,11 @@ function gpuVendor(model,s){
    /^(AMD|ATI)\b/i.test(developer) || /^(Radeon|FirePro)\b/i.test(model) ? 'amd' :
    /^Intel$/i.test(developer) || /^Arc\b/i.test(model) ? 'intel' : ''
 }
-const gpuVendorColors = {nvidia:'#29751c',amd:'#bb252c',intel:'#215fc6'}
+const gpuVendorColors = {
+ nvidia:['#29751c','#54791c'],
+ amd:['#bb252c','#9c315b'],
+ intel:['#215fc6','#176f88']
+}
 function compareCards(models,specs){
  const stats=['Ядра','Техпроцесс','iGPU'].filter(k=>specs.some(s=>s[k]&&s[k].length<24))
  const cards=models.map((model,i)=>{
@@ -451,8 +455,7 @@ function compareCards(models,specs){
   const photo=devicePhoto(type,model,'portrait')
   const config=(type==='smartphone'?[s.SoC]:hardwareSections[type]?[s.Архитектура,s.Тип||s.Сегмент]:[]).filter(v=>v&&v.length<55)
   const title=esc(shortName(type,model))
-  const vendor = type === 'gpu' ? gpuVendor(model,s) : ''
-  return `<div class="product" ${vendor ? `data-gpu-vendor="${vendor}"` : ''}>
+  return `<div class="product">
    ${photo?`<button data-zoom="${esc(model)}" aria-label="Увеличить фото ${title}">${photo}</button>`:deviceArt(type,model)}
    <button class="product-name" data-slot="${i}" title="Выбрать модель">${title} ${icon('down')}</button>
    ${config.length?`<small class="configuration">${config.map(esc).join(' · ')}</small>`:''}
@@ -899,10 +902,12 @@ function details(models){
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
- const palette = type === 'gpu' ? models.map((name,i)=>{
-  const color = gpuVendorColors[gpuVendor(name,parts.gpu[name]||{})]
+ const vendors = type === 'gpu' ? models.map(name=>gpuVendor(name,parts.gpu[name]||{})) : []
+ const sharedVendor = vendors.length === 2 && vendors[0] && vendors[0] === vendors[1]
+ const palette = vendors.map((vendor,i)=>{
+  const color = gpuVendorColors[vendor]?.[sharedVendor ? i : 0]
   return color ? '--'+(i===0?'a':'b')+':'+color : ''
- }).filter(Boolean).join(';') : ''
+ }).filter(Boolean).concat(sharedVendor ? ['--gpu-second-tint:14%'] : []).join(';')
  main.innerHTML=`<article class="comparison comparison-${type}" ${palette ? 'style="'+palette+'"' : ''}><div class="crumb"><a href="#home">Главная</a> / <a href="#${type}">${labels[type]}</a> / ${models.length===2?'Сравнение':'Характеристики'}</div>
  <div class="compare-intro" id="overview"><h1>${models.map(n=>esc(shortName(type,n))).join(' <em>vs</em> ')}</h1>
  <div class="compare-tools">
