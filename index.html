@@ -8,16 +8,16 @@
 <link rel="apple-touch-icon" sizes="180x180" href="silicore-180.png">
 <link rel="manifest" href="silicore.webmanifest">
 <link rel="stylesheet" href="style.css?v=games-3">
-<link rel="preload" as="script" href="app.js?v=section-headers-2">
-<script defer src="hardware-images.js?v=images-7"></script>
-<script defer src="phone-images.js?v=images-7"></script>
+<link rel="preload" as="script" href="app.js?v=split-1">
+<script defer src="catalog/files.js?v=split-1"></script>
 <script defer src="phone-names.js"></script>
 <script defer src='phone-panel.js?v=phone-colors'></script>
 <script defer src="fps-predict.js?v=images-7"></script>
-<script defer src="loader.js?v=catalog-status" onerror="document.querySelector('#catalog-loading span').textContent='Ошибка загрузки сайта.';document.querySelector('#catalog-loading a').hidden=false"></script>
+<script defer src="loader.js?v=split-1" onerror="document.querySelector('#catalog-loading span').textContent='Ошибка загрузки сайта.';document.querySelector('#catalog-loading a').hidden=false"></script>
 <link rel="stylesheet" href="interface.css?v=section-headers">
 <style>
 #catalog-loading{min-height:40vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:#394958}
+#catalog-loading.loading-notice{position:fixed;inset:auto 0 16px;margin:auto;width:fit-content;max-width:95vw;min-height:0;flex-direction:row;background:white;border-radius:12px;padding:12px 18px;box-shadow:0 3px 20px #0002;z-index:100}
 #catalog-loading::before{content:"";width:30px;height:30px;border:3px solid #d5dce2;border-top-color:#394958;border-radius:50%;animation:catalog-spin .85s linear infinite}
 #catalog-loading:has(a:not([hidden]))::before{display:none}
 #catalog-loading a{color:inherit;text-decoration:underline}

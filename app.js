@@ -91,6 +91,7 @@ function baseName(category,name){
  return category==='smartphone'?phoneName(label,parts.smartphone[name]?.Разработчик):label
 }
 const gpuMemoryLabels=new Map()
+function prepareGpuLabels(){
 const gpuMemoryGroups=new Map()
 for(const [name,spec] of Object.entries(parts.gpu)){
  const label=baseName('gpu',name)
@@ -111,10 +112,21 @@ for(const group of gpuMemoryGroups.values()){
   gpuMemoryLabels.set(name,label+' '+capacity.toLocaleString('ru',{maximumFractionDigits:4})+(mb>=1024?' ГБ':' МБ'))
  }
 }
+}
 function shortName(category,name){
  return (category==='gpu'?gpuMemoryLabels.get(name):undefined)??baseName(category,name)
 }
 const hiddenPhoneFields=['Вне списка смартфонов','Другая запись смартфона','Скрытая модификация Xiaomi','Вне каталога Xiaomi','Скрытая модификация Samsung','Вне каталога Samsung','Скрытая модификация Huawei','Вне каталога Huawei']
+function vendorLabel(category,name){
+ const value=parts[category]?.[name]?.Разработчик?.trim()
+ if(value)return value
+ if(category==='gpu'){
+  if(/^(Mobility Radeon|Radeon|FirePro)/i.test(name))return 'AMD'
+  if(/^(GeForce|Quadro|Titan|NVS )/i.test(name))return 'NVIDIA'
+  if(/^Arc /i.test(name))return 'Intel'
+ }
+ return name.split(' ')[0]
+}
 const searchIndexes=new Map()
 function searchIndex(c){
  if(searchIndexes.has(c))return searchIndexes.get(c)
@@ -126,9 +138,10 @@ function searchIndex(c){
   mobileAliases.get(target).add(norm(old))
  }
  const entries=names[c].filter(n=>c!=='smartphone'||!hiddenPhoneFields.some(field=>parts[c][n][field])).map(n=>{
-  const vendor=parts[c]?.[n]?.Разработчик??(/^GeForce/i.test(n)?'NVIDIA':/^Radeon/i.test(n)?'AMD':'')
+  const vendor=c==='game'?'':vendorLabel(c,n)
   const alternate=c==='smartphone'?mobileAliases.get(n):null
-  return {c,n,label:shortName(c,n),key:alternate?[norm(n),...alternate].join(' '):norm(n),vendor:norm(vendor)}
+  const label=shortName(c,n)
+  return {c,n,label,labelKey:norm(label),key:alternate?[norm(n),...alternate].join(' '):norm(n),vendor:norm(vendor)}
  })
  const phonesByLabel=new Map()
  const curatedPhone=entry=>Boolean(entry&&(
@@ -136,12 +149,12 @@ function searchIndex(c){
  ))
  for(const entry of entries){
   if(entry.c!=='smartphone')continue
-  const key=norm(entry.label)
+  const key=entry.labelKey
   const preferred=phonesByLabel.get(key)
   if(!preferred||Number(curatedPhone(entry))>Number(curatedPhone(preferred))||
    (curatedPhone(entry)===curatedPhone(preferred)&&entry.n.length<preferred.n.length))phonesByLabel.set(key,entry)
  }
- const catalogEntries=entries.filter(entry=>entry.c!=='smartphone'||phonesByLabel.get(norm(entry.label))===entry)
+ const catalogEntries=entries.filter(entry=>entry.c!=='smartphone'||phonesByLabel.get(entry.labelKey)===entry)
  const comparePhoneLabels=new Intl.Collator('ru',{numeric:true}).compare
  const phonePickerEntries=entries.filter(entry=>entry.c==='smartphone')
   .sort((a,b)=>comparePhoneLabels(a.label,b.label))
@@ -172,8 +185,8 @@ function pick(title,category,choose,exclude){
   const buckets=Array.from({length:6},()=>new Set())
   for(const entry of category==='smartphone'?index.phonePickerEntries:entries){
    if((category&&entry.c!==category)||entry.n===exclude)continue
-   const bucket=buckets[Math.max(score(entry.key,entry.vendor),score(norm(entry.label),entry.vendor))]
-   if(bucket!==buckets[0])bucket.add(entry.c==='smartphone'&&entry.n!==input.value?searchIndex(entry.c).phonesByLabel.get(norm(entry.label)):entry)
+   const bucket=buckets[Math.max(score(entry.key,entry.vendor),score(entry.labelKey,entry.vendor))]
+   if(bucket!==buckets[0])bucket.add(entry.c==='smartphone'&&entry.n!==input.value?searchIndex(entry.c).phonesByLabel.get(entry.labelKey):entry)
   }
   const results=[...new Set(buckets.reverse().flatMap(bucket=>[...bucket]))].filter(entry=>entry.n!==exclude)
   let rendered=0
@@ -224,7 +237,7 @@ function setMenu(open){
 menu.onclick=()=>setMenu(menu.getAttribute('aria-expanded')!=='true')
 $('#categories').onclick=()=>setMenu(false)
 $('#search').innerHTML=icon('search')+'<span>Поиск по сайту</span><kbd>/</kbd>'
-$('#search').onclick=()=>pick('Поиск по сайту',null,({c,n})=>go(c,n))
+$('#search').onclick=()=>withSections([...categories,'titles'],()=>pick('Поиск по сайту',null,({c,n})=>go(c,n)))
 document.onkeydown=e=>{
  if(e.key==='/'&&!viewer.open&&!dialog.open&&e.target.tagName!=='INPUT'){e.preventDefault();$('#search').click()}
 }
@@ -538,6 +551,11 @@ function home(){
  else deviceRanking(type)
 }
 const rankingPreferences={}
+function memoryGB(raw){
+ const sizes=Array.from(String(raw).matchAll(/([\d.,]+)\s*(GB|ГБ|МБ|MB|ТБ|TB)/gi),
+  ([,size,unit])=>parseFloat(size.replace(',','.'))*(/^[TТ]/i.test(unit)?1024:/^[MМ]/i.test(unit)?1/1024:1))
+ return sizes.length?Math.max(...sizes):NaN
+}
 function deviceRanking(category){
  const {catalogEntries}=searchIndex(category)
  const entries=catalogEntries.filter(entry=>entry.c===category)
@@ -547,13 +565,12 @@ function deviceRanking(category){
   return y<=new Date().getFullYear()?y:NaN
  }
  const frequency=v=>number(v)*(/MHz|МГц/i.test(v)?0.001:1)
- const memory=v=>Math.max(...Array.from(String(v).matchAll(/([\d.,]+)\s*(GB|ГБ|МБ|MB|ТБ|TB)/gi),
-  ([,size,unit])=>number(size)*(/^[TТ]/i.test(unit)?1024:/^[MМ]/i.test(unit)?1/1024:1)))
+ const memory=memoryGB
  const process=['Техпроцесс',s=>/^([\d.,]+)\s*nm$/i.test(s.Техпроцесс)?number(s.Техпроцесс):NaN,'нм',true]
  const common=[
   ['Год выпуска',year],
   ['Название',(s,e)=>e.label,'',true],
-  ['Производитель',s=>s.Разработчик,'',true]
+  ['Производитель',(s,e)=>vendorLabel(category,e.n),'',true]
  ]
  const settings={
   cpu:['Рейтинг процессоров',[
@@ -618,7 +635,7 @@ function deviceRanking(category){
  function render(){
   const [label,,unit]=metrics[pref.index]
   const search=queryScore(filterInput.value)
-  const list=filterInput.value.trim()?ranked.filter(({entry:e})=>search(e.key,e.vendor)||search(norm(e.label),e.vendor)):ranked
+  const list=filterInput.value.trim()?ranked.filter(({entry:e})=>search(e.key,e.vendor)||search(e.labelKey,e.vendor)):ranked
   const byName=label==='Название'
   rows.innerHTML=`<div class="row head"><span>№</span><span>Модель</span><span>${byName?'Год выпуска':label}</span><span></span></div>`+
    (list.slice(0,shown).map(({entry:{n,label:name},value},i)=>{
@@ -660,6 +677,10 @@ function ranking(){
  <span>${current.base?'Расчёт FPS для пресета':current.estimate?'Прогноз · PCGameBenchmarks':current.direct?esc(current.publisher??current.board??'Open GPU Benchmarks'):'Замеры и прогнозы · Chaynikam.info'}</span></div>
  <div class="row head"><span>№</span><span>Видеокарта</span><button data-sort>Средний FPS ${ascending?'↑':'↓'}</button><span></span></div><div id="rows"></div></div>
  <p>${current.base?'Расчёт по оценкам PCGameBenchmarks и замерам Notebookcheck':current.estimate?'Прогноз PCGameBenchmarks · CC BY 4.0':current.direct?esc('Замеры '+(current.publisher??'Open GPU Benchmarks · CC BY 4.0')):'Архив Chaynikam.info · замеры и прогнозы'}. Процессор в источнике: ${esc(current.cpu ?? 'не указан')}. <a class="back" href="${esc(fpsSource(current))}" target="_blank" rel="noopener">Источник</a></p>`:'<div class="box"><p class="empty">Нет результатов для этого разрешения.</p></div>'}`
+ if(current&&!$('.hero')){
+  const url='#game/'+encode(game)+'/'+encode(current.preset)
+  if(location.hash!==url)history.replaceState(null,'',url)
+ }
  $('#resolution').onchange=e=>{resolution=e.target.value;limit=12;ranking()}
  $('#quality').onchange=e=>{selectedPreset=e.target.value;limit=12;ranking()}
  if(!current)return
@@ -670,11 +691,12 @@ function ranking(){
  }
  const {results,alternateSources,predictions}=showPredictions?extended:current.base?{results:{}}:current
  $('.filter input').oninput=e=>{filter=e.target.value;limit=12;renderRows()}
- function renderRows(){
  const list=Object.entries(results).sort((a,b)=>parseFloat(b[1])-parseFloat(a[1]))
  const max=parseFloat(list[0]?.[1])||1
+ const ranked=list.map(([gpu,fps],i)=>({gpu,fps,rank:i+1,key:norm(gpu),vendor:norm(vendorLabel('gpu',gpu))}))
+ function renderRows(){
  const score=queryScore(filter)
- const filtered=list.map(([gpu,fps],i)=>({gpu,fps,rank:i+1})).filter(x=>score(norm(x.gpu),norm(parts.gpu[x.gpu]?.Разработчик??'')))
+ const filtered=ranked.filter(x=>score(x.key,x.vendor))
  if(ascending)filtered.reverse()
  $('#rows').innerHTML=filtered.slice(0,limit).map(({gpu,fps,rank})=>`
  <div class="row" ${document.querySelector('.home-ranking') ? homeRankAccent('gpu',gpu) : ''}><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${devicePhoto("gpu",gpu)}${esc(shortName("gpu",gpu))}</a>
@@ -688,6 +710,11 @@ function ranking(){
 function catalog(c){
  const {catalogEntries}=searchIndex(c)
  const spec=n=>parts[c][n]
+ const gameInfo=n=>localCatalog?games[n]:gameTitles[n]
+ const gameCardCount=n=>{
+  if(!localCatalog)return gameTitles[n].cards
+  return new Set(Object.values(games[n].presets).flatMap(p=>Object.keys(p.results))).size
+ }
  const numeric=(n,field)=>parseFloat(String(spec(n)[field]??'').replace(',','.'))
  const year=n=>Number((spec(n)['Дата выхода']??spec(n)['Год выхода']??'').match(/\b(?:19|20)\d{2}\b/)?.[0])
  const memory=n=>{
@@ -697,20 +724,20 @@ function catalog(c){
  const criteria={
   gpu:[['Общий рейтинг быстродействия',n=>gpuRatings[n]?.points],['Год выпуска',year],['Объём видеопамяти',memory],['TDP',n=>numeric(n,'TDP')],['Техпроцесс',n=>numeric(n,'Техпроцесс')],['Шейдерные блоки',n=>numeric(n,'Шейдерные блоки')],['RT-ядра',n=>numeric(n,'RT-ядра')]],
   cpu:[['Год выпуска',year],['Количество ядер',n=>numeric(n,'Ядра')],['Количество потоков',n=>numeric(n,'Потоки')],['TDP',n=>numeric(n,'TDP')],['Базовая частота',n=>numeric(n,'Базовая частота')*(/ghz/i.test(spec(n)['Базовая частота'])?1000:1)]],
-  smartphone:[['Год выпуска',year],['Вес',n=>numeric(n,'Вес')],['Диагональ экрана',n=>numeric(n,'Экран')],['Аккумулятор',n=>numeric(n,'Аккумулятор')],['ОЗУ',n=>numeric(n,'ОЗУ')]],
+  smartphone:[['Год выпуска',year],['Вес',n=>numeric(n,'Вес')],['Диагональ экрана',n=>numeric(n,'Экран')],['Аккумулятор',n=>numeric(n,'Аккумулятор')],['ОЗУ',n=>memoryGB(spec(n).ОЗУ)]],
   soc:[['Год выпуска',year],['Техпроцесс',n=>numeric(n,'Техпроцесс')],['Количество ядер',n=>numeric(n,'Ядра')]],
-  game:[['Год выхода',n=>games[n].year],['Число видеокарт с FPS',n=>Object.keys(games[n].results).length],['Число пресетов',n=>Object.keys(games[n].presets).length]]
+  game:[['Год выхода',n=>gameInfo(n).year],['Число видеокарт с FPS',gameCardCount],['Число пресетов',n=>localCatalog?Object.keys(games[n].presets).length:gameTitles[n].count]]
  }[c].filter(([,value])=>names[c].some(n=>Number.isFinite(value(n))))
  if(processorRatings[c])criteria.unshift(['Общий рейтинг быстродействия',n=>processorRatings[c][n]?.points])
  main.innerHTML=`<h2 class="heading">${icon(c)}${labels[c]}</h2><div class="catalog-controls"><input class="catalogSearch" type="search" placeholder="Поиск по названию" aria-label="Поиск по названию">
  <select class="select" id="catalog-sort" aria-label="Сортировка"><option value="az">Название · А–Я</option><option value="za">Название · Я–А</option>${criteria.map(([label],i)=>`<option value="${i}:desc">${label} ↓</option><option value="${i}:asc">${label} ↑</option>`).join('')}</select></div><div class="catalog-tools"></div><p id="catalog-count" aria-live="polite"></p><div class="catalog"></div>`
- const vendorOf=n=>String(spec(n).Разработчик??'').trim().toLowerCase()
+ const vendorOf=n=>vendorLabel(c,n).toLowerCase()
  if(c!=='game'){
   const vendors=new Map()
   for(const {n:name,c:category} of catalogEntries){
    if(category!==c)continue
    const vendor=vendorOf(name)
-   if(vendor&&!vendors.has(vendor))vendors.set(vendor,spec(name).Разработчик)
+   if(vendor&&!vendors.has(vendor))vendors.set(vendor,vendorLabel(c,name))
   }
   $('.catalog-tools').innerHTML=`<select class="select" id="vendor-filter" aria-label="Производитель"><option value="">Все производители</option>${[...vendors].sort(([a],[b])=>a.localeCompare(b)).map(([key,label])=>`<option value="${esc(key)}">${esc(label)}</option>`).join('')}</select>
   ${c==='gpu'?'<select class="select" id="gpu-type" aria-label="Тип видеокарты"><option value="">Все типы</option><option>Дискретная</option><option>Встроенная</option></select>':''}`
@@ -720,36 +747,46 @@ function catalog(c){
  const sort=$('#catalog-sort')
  if(c==='gpu'||processorRatings[c])sort.value='0:desc'
  const byName=new Intl.Collator('ru',{numeric:true,sensitivity:'base'}).compare
- let shown=60
+ let items=[],ordered=[],lastSort
  const update=()=>{
  const score=queryScore($('.catalogSearch').value)
- const items=catalogEntries.filter(x=>x.c===c&&(score(x.key,x.vendor)||score(norm(x.label),x.vendor))).map(x=>x.n).filter(n=>
-  (!vendor?.value||vendorOf(n)===vendor.value)&&(!gpuType?.value||spec(n).Тип===gpuType.value))
+ if(lastSort!==sort.value){
+ lastSort=sort.value
+ ordered=catalogEntries.filter(x=>x.c===c)
  const [index,direction]=sort.value.split(':')
  const value=criteria[Number(index)]?.[1]
- const values=value?new Map(items.map(name=>[name,value(name)])):null
- items.sort((a,b)=>{
+ const values=value?new Map(ordered.map(({n})=>[n,value(n)])):null
+ ordered.sort(({n:a},{n:b})=>{
   if(!values)return sort.value==='za'?byName(b,a):byName(a,b)
   const left=values.get(a),right=values.get(b)
   if(!Number.isFinite(left)||!Number.isFinite(right))return Number.isFinite(right)-Number.isFinite(left)||byName(a,b)
   return (direction==='asc'?left-right:right-left)||byName(a,b)
  })
+ }
+ items=ordered.filter(x=>score(x.key,x.vendor)||score(x.labelKey,x.vendor)).map(x=>x.n).filter(n=>
+  (!vendor?.value||vendorOf(n)===vendor.value)&&(!gpuType?.value||spec(n).Тип===gpuType.value))
  $('#catalog-count').textContent='Найдено: '+items.length.toLocaleString('ru')
+ $('.catalog').replaceChildren()
+ appendItems(0)
+ }
+ function appendItems(start){
+ const shown=start+60
  const previewFields={smartphone:['Экран','Аккумулятор','SoC'],gpu:['Архитектура','Объём памяти','TDP'],cpu:['Архитектура','Ядра','Сокет'],soc:['Ядра','Техпроцесс','iGPU']}
- $('.catalog').innerHTML=items.slice(0,shown).map(n=>{
+ const batch=items.slice(start,shown).map(n=>{
   const title=shortName(c,n)
-  const metadata=c==='game'?[games[n].year]:previewFields[c].flatMap(field=>spec(n)[field]?[spec(n)[field]]:[])
+  const metadata=c==='game'?[gameInfo(n).year]:previewFields[c].flatMap(field=>spec(n)[field]?[spec(n)[field]]:[])
   const rating=c==='gpu'?gpuRatings[n]:processorRatings[c]?.[n]
   if(rating)metadata.unshift(ratingText(rating))
   return `<article class="catalog-item"><a href="#${c}/${encode(n)}" title="${esc(n)}">${itemIcon(c,n)}<span>${esc(title)}<small>${metadata.filter(Boolean).map(esc).join(' · ')}</small></span>${icon('arrow')}</a>
   ${c==='game'?'':`<button data-catalog-compare="${esc(n)}" data-category="${c}" aria-label="Сравнить ${esc(title)}" title="Сравнить">${icon('swap')}</button>`}</article>`
  }).join('')||'<p>Ничего не найдено</p>'
+ $('.catalog').insertAdjacentHTML('beforeend',batch)
  if(items.length>shown){
   $('.catalog').insertAdjacentHTML('beforeend',`<button class="more" id="catalog-more">Показать ещё · ${shown} из ${items.length}</button>`)
-  $('#catalog-more').onclick=()=>{shown+=60;update()}
+  $('#catalog-more').onclick=event=>{event.currentTarget.remove();appendItems(shown)}
  }
  }
- const reset=()=>{shown=60;update()}
+ const reset=update
  $('.catalogSearch').oninput=reset
  sort.onchange=reset
  if(vendor)vendor.onchange=reset
@@ -952,8 +989,11 @@ function details(models){
  const properties=type==='soc'?keys.filter(k=>!/^\d+ .+ GHz /.test(k)):type==='gpu'?keys.filter(key=>!specs.some(spec=>/^\s*[\d.,\s]+\(\s*[\d.,]+\s*%\s*\)\s*$/.test(spec[key]))):keys
  const groups=type==='smartphone'
   ? {...phoneSpecSections,'Источники':properties.filter(key=>specSections.Источники.test(key))}
-  : hardwareSections[type]?hardwareGroups(type,properties):Object.groupBy(properties,key=>
-   Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения')
+  : hardwareSections[type]?hardwareGroups(type,properties):properties.reduce((result,key)=>{
+   const group=Object.entries(specSections).find(([,pattern])=>pattern.test(key))?.[0]??'Общие сведения'
+   ;(result[group]??=[]).push(key)
+   return result
+  },{})
  const row=(key,values)=>`<tr class="spec-row${values.length===2&&(type==='smartphone'||values.every(Boolean))&&values[0]===values[1]?' same-spec':''}"><th scope="row">${specLabel(key)}</th>${values.map(v=>'<td>'+(/^https?:\/\//.test(v)?`<a href="${esc(v)}" target="_blank" rel="noopener">Открыть источник ↗</a>`:esc(displaySpec(key,v)??'—'))+'</td>').join('')}</tr>`
  const sections=(type!=='soc'?Object.keys(groups):['Общие сведения',...Object.keys(specSections).slice(1),'Связь и передача данных','Программное обеспечение','Технологии','Источники']).filter(group=>groups[group]?.length)
  const table=`<table class="spec-grid"><thead><tr><th scope="col">Параметр</th>${models.map(n=>`<th scope="col" title="${esc(n)}">${devicePhoto(type,n)}${esc(shortName(type,n))}</th>`).join('')}</tr></thead>
@@ -961,7 +1001,7 @@ function details(models){
   `<tbody id="group-${index}"><tr class="spec-group"><th colspan="${models.length+1}" scope="rowgroup">${esc(group)}</th></tr>
   ${groups[group].map(key=>row(key,specs.map(spec=>type==='smartphone'?phoneSpecValue(spec,key):spec[key]))).join('')}</tbody>`).join('')}</table>`
  const priority=t=>t.base?-3:t.estimate?-2:t.predictions?1-Object.keys(t.predictions).length:t.direct?3:2
- const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
+ const tests=type==='gpu'?Object.keys(games).sort().flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
  const vendorColors = type === 'smartphone' ? smartphoneColors() : type === 'soc' ? socVendorColors : gpuVendorColors
@@ -1125,10 +1165,70 @@ function details(models){
   renderGames()
  }
 }
+const prepared=new Set()
+async function prepareSection(key){
+ if(prepared.has(key))return
+ await requireSection(key)
+ if(prepared.has(key))return
+ if(key==='titles')names.game=Object.keys(localCatalog?games:gameTitles).sort()
+ if(categories.includes(key))names[key]=Object.keys(parts[key])
+ if(key==='gpu')prepareGpuLabels()
+ prepared.add(key)
+}
+let navigationId=0
+async function withSections(keys,render){
+ const request=++navigationId
+ const pending=keys.some(key=>!prepared.has(key))
+ const indicator=originalLoading.cloneNode(true)
+ indicator.classList.add('loading-notice')
+ const timer=setTimeout(()=>{
+  if(request===navigationId&&!document.getElementById('catalog-loading'))main.prepend(indicator)
+ },180)
+ try{
+  if(pending){
+   await Promise.all([...keys.map(prepareSection),...keys.filter(key=>categories.includes(key)).map(loadPictures)])
+  }
+  if(request!==navigationId)return
+  render()
+ }catch(error){
+  if(request===navigationId){console.error(error);catalogError()}
+ }finally{clearTimeout(timer);indicator.remove()}
+}
+function dependencies(category,details){
+ if(category==='gpu')return details?['gpu','game']:['gpu']
+ if(category==='smartphone'&&details)return ['smartphone','soc']
+ if(category==='game')return details?['titles','gpu','game']:['titles']
+ return [category]
+}
+function homeSections(category){
+ return category==='gpu'?['gpu',game==='Cyberpunk 2077'?'featured':'game']:[category]
+}
 function route(){
+ if(dialog.open)dialog.close()
  if(viewer.open)viewer.close()
  setMenu(false)
- const [c,...models]=location.hash.slice(1).split('/').map(decodeURIComponent)
+ let path
+ try{path=location.hash.slice(1).split('/').map(decodeURIComponent)}
+ catch{
+  history.replaceState(null,'','#home')
+  path=['home']
+ }
+ const [category,...namesInPath]=path
+ const c=Object.hasOwn(labels,category)?category:'home'
+ const keys=c==='home'?homeSections(type):dependencies(c,!!namesInPath.length)
+ $('#search').disabled=true
+ main.setAttribute('aria-busy','true')
+ const task=withSections(keys,()=>renderRoute(c,namesInPath))
+ const id=navigationId
+ task.finally(()=>{
+  if(id===navigationId){
+   $('#search').disabled=false
+   main.removeAttribute('aria-busy')
+  }
+ })
+}
+function renderRoute(c,models){
+
  document.querySelector("header").dataset.section = Object.hasOwn(labels,c) ? c : 'home'
  if(c==='gpu'&&typeof gpuAliases!=='undefined')models.forEach((name,i)=>{
   if(Object.hasOwn(gpuAliases,name))models[i]=gpuAliases[name]
@@ -1148,12 +1248,17 @@ function route(){
  else if(!models.length||models.some(n=>!names[c].includes(n)))catalog(c)
  else{
   type=c
+  if(models.length>2||models[0]===models[1]){
+   models=[...new Set(models)].slice(0,2)
+   history.replaceState(null,'','#'+[c,...models].map(encode).join('/'))
+  }
   pairs={[c]:models}
   details(models)
  }
  window.scrollTo(0,0)
 }
 main.onclick=e=>{
+ if(main.hasAttribute('aria-busy'))return
  const b=e.target.closest('button')
  if(!b)return
  const a=b.dataset
@@ -1188,14 +1293,14 @@ main.onclick=e=>{
   if($('.hero'))home()
   else go(type,...pairs[type])
  }
- if(a.type){type=a.type;home()}
+ if(a.type)withSections(homeSections(a.type),()=>{type=a.type;home()})
  if('slot' in a)pick(labels[type],type,({n})=>{pairs[type][a.slot]=n;refresh()},pairs[type][1-a.slot])
  if('swap' in a){pairs[type].reverse();refresh()}
  if('compare' in a&&pairs[type].every(Boolean))go(type,...pairs[type])
- if('game' in a)pick('Выберите игру','game',({n})=>{
+ if('game' in a)withSections(['titles','game'],()=>pick('Выберите игру','game',({n})=>{
   if(!$('.hero'))return go('game',n)
   game=n;selectedPreset='';resolution=games[n].preset.split('|')[1];limit=12;filter='';ascending=false;ranking()
- })
+ }))
  if('sort' in a){ascending=!ascending;ranking()}
  if(a.add||'other' in a){
   const first=a.add||decodeURIComponent(location.hash.split('/')[1])
@@ -1205,10 +1310,3 @@ main.onclick=e=>{
 }
 window.onhashchange=route
 route()
-
-
-
-
-
-
-
