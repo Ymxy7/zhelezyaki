@@ -443,9 +443,9 @@ function gpuVendor(model,s){
    /^Intel$/i.test(developer) || /^Arc\b/i.test(model) ? 'intel' : ''
 }
 const gpuVendorColors = {
- nvidia:['#29751c','#54791c'],
- amd:['#bb252c','#9c315b'],
- intel:['#215fc6','#176f88']
+ nvidia:['#29751c','#567700','#174916','#91c400'],
+ amd:['#bb252c','#a23737','#8d202c','#ef7770'],
+ intel:['#215fc6','#176f88','#174695','#59a7e8']
 }
 function compareCards(models,specs){
  const stats=['Ядра','Техпроцесс','iGPU'].filter(k=>specs.some(s=>s[k]&&s[k].length<24))
@@ -906,7 +906,11 @@ function details(models){
  const palette = vendors.map((vendor,i)=>{
   const color = gpuVendorColors[vendor]?.[sharedVendor ? i : 0]
   return color ? '--'+(i===0?'a':'b')+':'+color : ''
- }).filter(Boolean).concat(sharedVendor ? ['--gpu-second-tint:14%'] : []).join(';')
+ }).filter(Boolean).concat(sharedVendor ? [
+  '--gpu-second-tint:14%',
+  '--gpu-first-bar:'+gpuVendorColors[vendors[0]][2],
+  '--gpu-second-bar:'+gpuVendorColors[vendors[0]][3]
+ ] : []).join(';')
  main.innerHTML=`<article class="comparison comparison-${type}" ${palette ? 'style="'+palette+'"' : ''}><div class="crumb"><a href="#home">Главная</a> / <a href="#${type}">${labels[type]}</a> / ${models.length===2?'Сравнение':'Характеристики'}</div>
  <div class="compare-intro" id="overview"><h1>${models.map(n=>esc(shortName(type,n))).join(' <em>vs</em> ')}</h1>
  <div class="compare-tools">
