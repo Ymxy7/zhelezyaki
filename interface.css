@@ -379,3 +379,6 @@ dialog section button:has(.thumb){min-height:60px}
 
 .comparison-smartphone[style] .phones-panel .handset{--accent:var(--a)}
 .comparison-smartphone[style] .phones-panel .handset-1{--accent:var(--b)}
+.home-ranking .row[style*="--rank-accent"] > a{color:var(--rank-accent)}
+.home-ranking .row[style*="--rank-accent"] > a .brand,
+.home-ranking .row[style*="--rank-accent"] .score .track > div{background:var(--rank-accent)}

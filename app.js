@@ -514,13 +514,26 @@ function compareCards(models,specs){
  if(models.length===1)cards.push(`<button class="product add-product" data-other>${icon('plus')}Добавить к сравнению</button>`)
  return `<div class="products">${cards.join(models.length===2?'<button class="swap-models" data-swap title="Поменять местами" aria-label="Поменять местами">'+icon('swap')+'</button>':'')}</div>`
 }
+function homeRankAccent(category,name){
+ const spec = parts[category]?.[name]
+ let color
+ if(category === 'smartphone') color = smartphoneColors()[phoneBrand(name,spec)]?.[0]
+ if(category === 'soc') color = socVendorColors[socVendor(name,spec)]?.[0]
+ if(category === 'gpu') color = gpuVendorColors[gpuVendor(name,spec||{})]?.[0]
+ if(category === 'cpu'){
+  const vendor = spec?.Разработчик?.trim().toLowerCase()
+  const brand = vendor === 'intel' || vendor === 'amd' ? vendor : name.match(/^(Intel|AMD)\b/i)?.[0].toLowerCase()
+  color = gpuVendorColors[brand]?.[0]
+ }
+ return color ? 'style="--rank-accent:'+color+'"' : ''
+}
 function home(){
  pairs=homePairs
  main.innerHTML=`<section class="hero"><div class="intro">
  <div class="hero-art" aria-hidden="true">${deviceArt("smartphone")}${deviceArt("gpu")}${deviceArt("cpu")}</div><h1>Сравнение <em>устройств</em></h1>
  ${tabs()}<div class="compare-action"><div class="pair">${options()}</div>
  <button class="primary" data-compare ${pairs[type].every(Boolean)?'':'disabled'}>${icon('swap')}Сравнить</button></div></div></section>
- <div id="ranking"></div>`
+ <div id="ranking" class="home-ranking"></div>`
  if(type==='gpu')ranking()
  else deviceRanking(type)
 }
@@ -612,7 +625,7 @@ function deviceRanking(category){
     const text=byName?year(parts[category][n])||'—':label==='Год выпуска'?value:
      typeof value==='string'?value:unit==='ГБ'&&value<1?Math.round(value*1024)+' МБ':
      value.toLocaleString('ru')+(unit?' '+unit:'')
-    return `<div class="row"><span>${i+1}</span><a href="#${category}/${encode(n)}">${devicePhoto(category,n)}${esc(name)}</a>
+    return `<div class="row" ${homeRankAccent(category,n)}><span>${i+1}</span><a href="#${category}/${encode(n)}">${devicePhoto(category,n)}${esc(name)}</a>
     <span>${label==='Общий рейтинг'&&ratings[n].estimated?'≈ ':''}${esc(text)}</span><button aria-label="Сравнить ${esc(name)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`
    }).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
    (list.length>shown?'<button class="more" data-rank-more>Показать ещё</button>':'')
@@ -664,7 +677,7 @@ function ranking(){
  const filtered=list.map(([gpu,fps],i)=>({gpu,fps,rank:i+1})).filter(x=>score(norm(x.gpu),norm(parts.gpu[x.gpu]?.Разработчик??'')))
  if(ascending)filtered.reverse()
  $('#rows').innerHTML=filtered.slice(0,limit).map(({gpu,fps,rank})=>`
- <div class="row"><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${devicePhoto("gpu",gpu)}${esc(shortName("gpu",gpu))}</a>
+ <div class="row" ${document.querySelector('.home-ranking') ? homeRankAccent('gpu',gpu) : ''}><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${devicePhoto("gpu",gpu)}${esc(shortName("gpu",gpu))}</a>
  <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div>${predictions?.[gpu]?`<b title="Прогноз по рейтингу">≈${fps}</b>`:`<a href="${esc(fpsSource(alternateSources?.[gpu]??current))}" target="_blank" rel="noopener" title="${esc(alternateSources?.[gpu]?.note??'Открыть источник FPS')}">${esc(fps)}${alternateSources?.[gpu]?.note?'*':''}</a>`}</div>
  <button title="Сравнить с другой видеокартой" aria-label="Сравнить ${esc(gpu)}" data-add="${esc(gpu)}">${icon('swap')}</button></div>`).join('')+(filtered.length>limit?'<button class="more" data-more>Показать ещё</button>':'')||'<p class="empty">В этой игре модель не найдена</p>'
  }
