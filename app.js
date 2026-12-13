@@ -485,7 +485,7 @@ function smartphoneColors(){
  if(phoneVendorColors) return phoneVendorColors
  const brands = [...new Set(Object.entries(parts.smartphone).map(([name,spec])=>phoneBrand(name,spec)))].sort()
  const familiarHues = new Map([
-  ['apple',215],['samsung',232],['xiaomi',26],['huawei',350],
+  ['apple',17],['samsung',232],['xiaomi',26],['huawei',350],
   ['google',147],['oneplus',8],['oppo',171],['vivo',259]
  ])
  phoneVendorColors = Object.fromEntries(brands.map((brand,i)=>{
