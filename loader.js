@@ -82,7 +82,7 @@ function catalogError(){
 }
 async function startCatalog(){
  if(localCatalog){
-  await loadScript('data.js?v=verified-2')
+  await loadScript('data.js?v=iphone-specs')
  }else{
   window.parts={gpu:{},cpu:{},smartphone:{},soc:{}}
   window.processorRatings={}
