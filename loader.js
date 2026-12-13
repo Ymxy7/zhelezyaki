@@ -70,7 +70,7 @@ function requireSection(key){
 }
 const imageScripts=new Map()
 function loadPictures(key){
- const path=key==='smartphone'?'phone-images.js?v=images-7':'hardware-images.js?v=images-7'
+ const path=key==='smartphone'?'phone-images.js?v=iphone18':'hardware-images.js?v=images-7'
  if(!imageScripts.has(path))imageScripts.set(path,loadScript(path).catch(()=>imageScripts.delete(path)))
  return imageScripts.get(path)
 }
