@@ -542,6 +542,7 @@ function homeRankAccent(category,name){
  return color ? 'style="--rank-accent:'+color+'"' : ''
 }
 function home(){
+ watchRankingMore(null)
  pairs=homePairs
  main.innerHTML=`<section class="hero"><div class="intro">
  <div class="hero-art" aria-hidden="true">${deviceArt("smartphone")}${deviceArt("gpu")}${deviceArt("cpu")}</div><h1>Сравнение <em>устройств</em></h1>
@@ -556,6 +557,19 @@ function memoryGB(raw){
  const sizes=Array.from(String(raw).matchAll(/([\d.,]+)\s*(GB|ГБ|МБ|MB|ТБ|TB)/gi),
   ([,size,unit])=>parseFloat(size.replace(',','.'))*(/^[TТ]/i.test(unit)?1024:/^[MМ]/i.test(unit)?1/1024:1))
  return sizes.length?Math.max(...sizes):NaN
+}
+const rankingMoreObserver=typeof IntersectionObserver==='function'
+ ? new IntersectionObserver(entries=>{
+  for(const entry of entries){
+   if(!entry.isIntersecting)continue
+   rankingMoreObserver.unobserve(entry.target)
+   if(entry.target.isConnected)entry.target.click()
+  }
+ },{rootMargin:'0px 0px 80px 0px'})
+ : null
+function watchRankingMore(button){
+ rankingMoreObserver?.disconnect()
+ if(button)rankingMoreObserver?.observe(button)
 }
 function deviceRanking(category){
  const {catalogEntries}=searchIndex(category)
@@ -647,6 +661,7 @@ function deviceRanking(category){
     <span>${label==='Общий рейтинг'&&ratings[n].estimated?'≈ ':''}${esc(text)}</span><button aria-label="Сравнить ${esc(name)}" data-category="${category}" data-catalog-compare="${esc(n)}">${icon('swap')}</button></div>`
    }).join('')||'<p class="empty">Нет результатов по этому критерию.</p>')+
    (list.length>shown?'<button class="more" data-rank-more>Показать ещё</button>':'')
+  watchRankingMore(rows.querySelector('[data-rank-more]'))
  }
  filterInput.oninput=()=>{shown=12;render()}
  metricInput.onchange=()=>{pref.index=Number(metricInput.value);pref.asc=!!metrics[pref.index][3];sortRows()}
@@ -703,6 +718,7 @@ function ranking(){
  <div class="row" ${document.querySelector('.home-ranking') ? homeRankAccent('gpu',gpu) : ''}><span>${rank}</span><a href="#gpu/${encode(gpu)}" title="${esc(gpu)}"><i class="brand ${/Radeon|FirePro/i.test(gpu)?'amd':/GeForce|Quadro|Titan/i.test(gpu)?'nv':'intel'}"></i>${devicePhoto("gpu",gpu)}${esc(shortName("gpu",gpu))}</a>
  <div class="score"><div class="track"><div style="width:${100*parseFloat(fps)/max}%"></div></div>${predictions?.[gpu]?`<b title="Прогноз по рейтингу">≈${fps}</b>`:`<a href="${esc(fpsSource(alternateSources?.[gpu]??current))}" target="_blank" rel="noopener" title="${esc(alternateSources?.[gpu]?.note??'Открыть источник FPS')}">${esc(fps)}${alternateSources?.[gpu]?.note?'*':''}</a>`}</div>
  <button title="Сравнить с другой видеокартой" aria-label="Сравнить ${esc(gpu)}" data-add="${esc(gpu)}">${icon('swap')}</button></div>`).join('')+(filtered.length>limit?'<button class="more" data-more>Показать ещё</button>':'')||'<p class="empty">В этой игре модель не найдена</p>'
+ if($('.home-ranking'))watchRankingMore($('#rows [data-more]'))
  }
  renderRows()
  if(current.publisher==='ComputerBase')$('#ranking').insertAdjacentHTML('beforeend','<p>* FSR 3.1. ComputerBase отмечает более низкое качество изображения у этих карт.</p>')
@@ -1205,6 +1221,7 @@ function homeSections(category){
  return category==='gpu'?['gpu',game==='Cyberpunk 2077'?'featured':'game']:[category]
 }
 function route(){
+ watchRankingMore(null)
  if(dialog.open)dialog.close()
  if(viewer.open)viewer.close()
  setMenu(false)

@@ -88,7 +88,7 @@ async function startCatalog(){
   window.processorRatings={}
   window.games={}
  }
- await loadScript('app.js?v=verified-2')
+ await loadScript('app.js?v=rolling-rank')
  if(typeof route!=='function')throw Error('Application unavailable')
 }
 startCatalog().catch(catalogError)
