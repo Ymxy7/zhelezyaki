@@ -901,7 +901,13 @@ function details(models){
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
- const vendors = type === 'gpu' ? models.map(name=>gpuVendor(name,parts.gpu[name]||{})) : []
+ const vendors = models.map(name=>{
+  if(type === 'gpu') return gpuVendor(name,parts.gpu[name]||{})
+  if(type !== 'cpu') return ''
+  const developer = parts.cpu[name]?.Разработчик?.trim().toLowerCase()
+  if(developer === 'intel' || developer === 'amd') return developer
+  return name.match(/^(Intel|AMD)\b/i)?.[0].toLowerCase() || ''
+ })
  const sharedVendor = vendors.length === 2 && vendors[0] && vendors[0] === vendors[1]
  const palette = vendors.map((vendor,i)=>{
   const color = gpuVendorColors[vendor]?.[sharedVendor ? i : 0]

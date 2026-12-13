@@ -23,7 +23,7 @@ async function startCatalog(){
  }catch(error){
   await loadScript('data.js?v=fields-6')
  }
- await loadScript('app.js?v=gpu-contrast')
+ await loadScript('app.js?v=cpu-colors')
 }
 startCatalog().catch(()=>{
  document.querySelector('main').textContent='Не удалось загрузить каталог. Обновите страницу.'
