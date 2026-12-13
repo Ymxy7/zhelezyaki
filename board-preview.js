@@ -476,7 +476,12 @@ const partnerBoards = [
 }
 ]
 boards.push(...partnerBoards)
-const boardModels=[...new Set(boards.map(b=>b.gpu))]
+if(typeof reviewedBoards!=='undefined')boards.push(...reviewedBoards)
+const boardModels=[...new Set(boards.map(b=>b.gpu))].sort((a,b)=>{
+ const family=g=>g.startsWith('Radeon')?1:0
+ return family(a)-family(b)||Number(b.match(/\d{4}/)[0])-Number(a.match(/\d{4}/)[0])||b.localeCompare(a,'en',{numeric:true})
+})
+function boardLabel(b){return b.review?b.gpu:b.id}
 const boardTabs=active=>`<div class="board-tabs"><a href="#gpu" class="${active?'':'chosen'}">Модели</a><a href="#gpu/boards" class="${active?'chosen':''}">Исполнения</a></div>`
 let caseLength='',onlyChanges=true
 function boardView(ids){
@@ -500,8 +505,8 @@ function boardView(ids){
   const board=pair[i]
   if(board&&!editing){
    block.innerHTML=`<a class="board-picture" href="${board.photo}" target="_blank" rel="noopener" title="Открыть фото">${boardPhoto(board)}</a>
-    <button class="board-choice" type="button"><strong>${board.name}</strong>${icon('down')}<small>${board.id}</small></button>
-    <div class="board-metrics"><b>${board.length} мм</b><b>${board.boost} МГц</b><span>Длина</span><span>Boost</span></div>`
+    <button class="board-choice" type="button"><strong>${board.name}</strong>${icon('down')}<small>${boardLabel(board)}</small></button>
+    <div class="board-metrics"><b>${board.length} мм</b><b>${board.boost?board.boost+' МГц':'—'}</b><span>Длина</span><span>Boost</span></div>`
    block.querySelector('button').onclick=()=>showOptions(i,true)
    return
   }
@@ -510,8 +515,8 @@ function boardView(ids){
   const input=block.querySelector('input')
   const list=block.querySelector('.board-list')
   function filterBoards(){
-   const matches=boards.filter(b=>b.gpu===selected[i]&&b!==pair[1-i]&&norm(b.name+b.id).includes(norm(input.value)))
-   list.innerHTML=matches.map(b=>`<button data-part="${b.id}">${boardPhoto(b)}<strong>${b.name}</strong><small>${b.id}</small><span>${b.length} мм</span></button>`).join('')||'<p>Совпадений нет</p>'
+   const matches=boards.filter(b=>b.gpu===selected[i]&&b!==pair[1-i]&&norm(b.name+" "+b.id).includes(norm(input.value)))
+   list.innerHTML=matches.map(b=>`<button data-part="${b.id}">${boardPhoto(b)}<strong>${b.name}</strong><small>${boardLabel(b)}</small><span>${b.length} мм</span></button>`).join('')||'<p>Совпадений нет</p>'
   }
   filterBoards()
   input.oninput=filterBoards
@@ -549,20 +554,21 @@ function boardView(ids){
   const [a,b]=pair
   if(!a||!b)return
   const rows=[
-   ['Общие сведения'],['Модель GPU',x=>x.gpu],['Артикул',x=>x.id],
+   ['Общие сведения'],['Модель GPU',x=>x.gpu],['Артикул',x=>x.review?undefined:x.id],
    ['Корпус'],['Длина',x=>x.length,'мм'],['Высота',x=>x.height,'мм'],['Толщина',x=>x.thickness,'мм'],['Толщина в слотах',x=>x.slots],['Вес',x=>x.weight,'г'],
    ['Температура и шум под нагрузкой'],['Условия теста',x=>x.test.method],['Режим',x=>x.test.mode],
-   ['Температура GPU',x=>x.test.gpuTemp],['Температура памяти',x=>x.test.memoryTemp],['Уровень шума',x=>x.test.noise],
+   ['Температура GPU',x=>x.test.gpuTemp],['Температура Hot Spot',x=>x.test.hotspot],['Температура памяти',x=>x.test.memoryTemp],['Уровень шума',x=>x.test.noise],
    ['Тихий режим'],['Профиль BIOS',x=>x.test.quiet],['Температура GPU',x=>x.test.quietTemp],['Температура памяти',x=>x.test.quietMemory],['Уровень шума',x=>x.test.quietNoise],
-   ['Производительность'],['Частота Boost',x=>x.boost,'МГц'],['Игровая частота',x=>x.gameClock,'МГц'],['Тип видеопамяти',x=>parts.gpu[x.gpu]['Тип памяти']],['Шина памяти',x=>parts.gpu[x.gpu]['Шина памяти']],
+   ['Производительность'],['Частота Boost',x=>x.boost,'МГц'],['Игровая частота',x=>x.gameClock,'МГц'],['Тип видеопамяти',x=>parts.gpu[x.gpu]['Тип памяти']],['Шина памяти',x=>x.bus||parts.gpu[x.gpu]['Шина памяти']],
    ['Питание и разъёмы'],['Потребление',x=>x.power,'Вт'],['Рекомендуемый БП',x=>x.psu,'Вт'],['Питание',x=>x.connector||'1 × 16-pin'],['Видеовыходы',x=>x.outputs||'3 × DisplayPort 2.1b, 1 × HDMI 2.1b'],
-   ['Источники'],['Спецификация',x=>x.source],['Тест охлаждения',x=>x.test.url]
+   ['Источники'],['Спецификация',x=>x.review?undefined:x.source],['Источник частоты Boost',x=>x.clockSource],[a.review||b.review?'Обзор и тест охлаждения':'Тест охлаждения',x=>x.test.url]
   ]
   target.innerHTML=`<div class="compare-tools"><button id="flip-board">${icon('swap')}Поменять местами</button><button data-copy>${icon('link')}Скопировать ссылку</button></div>
   <section class="case-test"><div class="board-head"><h2>Длина видеокарты</h2><label>Лимит корпуса, мм <input type="number" step="1" min="1" max="2000" placeholder="Например, 320" value="${esc(caseLength)}"></label></div>
   ${pair.map((x,i)=>`<div class="board-bar"><span>${x.name} · ${x.gpu.replace(/^(GeForce|Radeon) /,'')}</span><b>${x.length} мм</b><div><i style="width:${100*x.length/Math.max(a.length,b.length)}%;background:var(--${i?'b':'a'})"></i></div><output></output></div>`).join('')}</section>
   <div class="board-head"><h2>Характеристики</h2><label><input type="checkbox" ${onlyChanges?'checked':''}> Только различия</label></div>
   ${a.test.method&&b.test.method&&a.test.method!==b.test.method?'<p class="board-method">Условия тестов различаются. Температуру и шум этих карт нельзя сравнивать напрямую.</p>':''}
+  ${a.review||b.review?'<p class="board-method">Размеры и замеры iXBT относятся к протестированным экземплярам. Для карт с жидкостным охлаждением отдельно учитывайте место под радиатор.</p>':''}
   <table class="spec-grid"><thead><tr><th>Параметр</th>${pair.map(x=>`<th>${x.name}<br>${x.gpu.replace(/^(GeForce|Radeon) /,'')}</th>`).join('')}</tr></thead><tbody></tbody></table>`
   $('#flip-board').onclick=()=>go('gpu','boards',b.id,a.id)
   const limitInput=target.querySelector('input[type=number]')
