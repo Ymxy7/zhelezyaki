@@ -382,3 +382,27 @@ dialog section button:has(.thumb){min-height:60px}
 .home-ranking .row[style*="--rank-accent"] > a{color:var(--rank-accent)}
 .home-ranking .row[style*="--rank-accent"] > a .brand,
 .home-ranking .row[style*="--rank-accent"] .score .track > div{background:var(--rank-accent)}
+
+/* Neutral homepage controls; vendor colors stay on ranked models. */
+body:has(.home-ranking) header{background:#242628}
+body:has(.home-ranking) header nav{color:#d8d8d8}
+body:has(.home-ranking) header .logo-chip::before,
+body:has(.home-ranking) header .logo-chip::after{background:#f1f1f1}
+body:has(.home-ranking) header .current::after{background:#c9c9c9}
+body:has(.home-ranking) header #search{background:#f7f7f7;color:#373737}
+body:has(.home-ranking) header #search:hover{background:#e5e5e5}
+body:has(.home-ranking) header :focus-visible{outline-color:#dedede}
+body:has(.home-ranking) .hero{background:#f6f6f6;border-color:#dedede;color:#262626}
+body:has(.home-ranking) .hero em{color:inherit}
+body:has(.home-ranking) .hero-art{filter:grayscale(1)}
+body:has(.home-ranking) .hero .tabs button,
+body:has(.home-ranking) .hero .select,
+body:has(.home-ranking) .hero .vs{color:#444}
+body:has(.home-ranking) .hero .select{border-color:#d6d6d6}
+body:has(.home-ranking) .hero .tabs button:is(.active,:hover){background:#e6e6e6;color:#262626;border-color:#d3d3d3}
+body:has(.home-ranking) .hero .primary{background:#444;color:white}
+body:has(.home-ranking) .hero .primary:hover:not(:disabled){background:#2b2b2b}
+body:has(.home-ranking) .hero .primary:disabled{background:#e3e3e3;color:#555}
+body:has(.home-ranking) .hero :focus-visible,
+.home-ranking .heading :focus-visible{outline-color:#666}
+.home-ranking .heading :is(h2,.game) svg{color:#555}
