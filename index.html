@@ -14,8 +14,16 @@
 <script defer src="phone-names.js"></script>
 <script defer src='phone-panel.js?v=phone-colors'></script>
 <script defer src="fps-predict.js?v=images-7"></script>
-<script defer src="loader.js?v=section-headers-2"></script>
+<script defer src="loader.js?v=catalog-status" onerror="document.querySelector('#catalog-loading span').textContent='Ошибка загрузки сайта.';document.querySelector('#catalog-loading a').hidden=false"></script>
 <link rel="stylesheet" href="interface.css?v=section-headers">
+<style>
+#catalog-loading{min-height:40vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:#394958}
+#catalog-loading::before{content:"";width:30px;height:30px;border:3px solid #d5dce2;border-top-color:#394958;border-radius:50%;animation:catalog-spin .85s linear infinite}
+#catalog-loading:has(a:not([hidden]))::before{display:none}
+#catalog-loading a{color:inherit;text-decoration:underline}
+@keyframes catalog-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#catalog-loading::before{animation:none}}
+</style>
 </head>
 <body>
 <header><div class="wrap top">
@@ -24,7 +32,12 @@
 <button id="search" aria-label="Поиск по сайту"></button>
 <button id="menu" aria-label="Разделы сайта" aria-expanded="false" aria-controls="categories"><i></i></button>
 </div></header>
-<main class="wrap"></main>
+<main class="wrap">
+ <div id="catalog-loading" role="status" aria-live="polite">
+  <span>Загружаем каталог…</span>
+  <a href="" onclick="location.reload();return false" hidden>Повторить загрузку</a>
+ </div>
+</main>
 <footer class="wrap">Данные: архив Chaynikam.info, <a href="https://github.com/GetTechAPI/TechAPI">TechAPI</a>, <a href="https://opengpubenchmarks.com/">Open GPU Benchmarks</a> и <a href="https://github.com/emilioagustin83/pc-game-fps-dataset">PCGameBenchmarks FPS Dataset</a>. Замеры и прогнозы подписаны в рейтингах. · Фото устройств — <a href="https://www.gsmarena.com/">GSMArena</a>, <a href="https://phonedb.net/">PhoneDB</a>, <a href="https://www.gsmchoice.com/">GSMchoice</a> и <a href="https://commons.wikimedia.org/">Wikimedia Commons</a></footer>
 <dialog aria-labelledby="picker-title"><div class="line"><strong id="picker-title"></strong><button id="close" aria-label="Закрыть" autofocus>×</button></div>
 <input type="search" placeholder="Начните вводить название…" aria-label="Поиск"><section></section></dialog>

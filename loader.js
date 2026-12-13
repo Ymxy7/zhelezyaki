@@ -25,6 +25,12 @@ async function startCatalog(){
  }
  await loadScript('app.js?v=section-headers-2')
 }
-startCatalog().catch(()=>{
- document.querySelector('main').textContent='Не удалось загрузить каталог. Обновите страницу.'
-})
+function catalogError(){
+ const status=document.getElementById('catalog-loading')
+ if(!status)return
+ status.querySelector('span').textContent='Не удалось загрузить каталог.'
+ status.querySelector('a').hidden=false
+}
+startCatalog().then(()=>{
+ if(document.getElementById('catalog-loading'))catalogError()
+}).catch(catalogError)
