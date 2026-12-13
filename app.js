@@ -438,8 +438,7 @@ function deviceArt(category,name=''){
 }
 function gpuVendor(model,s){
   const developer = s['Разработчик'] || ''
-  return
-   /^NVIDIA$/i.test(developer) || /^(GeForce|Quadro|Titan)\b/i.test(model) ? 'nvidia' :
+  return /^NVIDIA$/i.test(developer) || /^(GeForce|Quadro|Titan)\b/i.test(model) ? 'nvidia' :
    /^(AMD|ATI)\b/i.test(developer) || /^(Radeon|FirePro)\b/i.test(model) ? 'amd' :
    /^Intel$/i.test(developer) || /^Arc\b/i.test(model) ? 'intel' : ''
 }
