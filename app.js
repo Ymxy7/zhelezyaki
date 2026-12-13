@@ -447,6 +447,38 @@ const gpuVendorColors = {
  amd:['#bb252c','#a23737','#8d202c','#ef7770'],
  intel:['#215fc6','#176f88','#174695','#59a7e8']
 }
+const socVendorColors = {
+ allwinner:['#976015','#b97427','#754309','#e0a644'],
+ amlogic:['#476b30','#647b1c','#314c20','#9cba55'],
+ apple:['#49546a','#786483','#30394c','#a899b9'],
+ arm:['#087492','#386a9d','#075368','#66bdd4'],
+ broadcom:['#9b3b58','#ac526d','#722139','#e58ba3'],
+ google:['#13734c','#487a33','#0b5436','#69b784'],
+ hisilicon:['#9d283e','#a9474a','#741931','#ec7e8d'],
+ huawei:['#c02938','#9b4a32','#922032','#f37e72'],
+ marvell:['#3f5994','#645daa','#283e71','#929cdd'],
+ mediatek:['#935305','#a06720','#713900','#e5a331'],
+ nxp:['#8b4b22','#9e614c','#6a3415','#db9478'],
+ qualcomm:['#523cad','#7547ba','#38267e','#a88af0'],
+ rockchip:['#5f6e25','#7a6a22','#434d14','#b8bd65'],
+ samsung:['#25459e','#375abc','#182f75','#7c9bed'],
+ 'texas-instruments':['#823943','#a05660','#5f252d','#d48694'],
+ unisoc:['#087564','#377762','#005748','#62b9a2'],
+ xiaomi:['#ad4400','#a75522','#7c3100','#ff9a54'],
+ intel:gpuVendorColors.intel,
+ nvidia:gpuVendorColors.nvidia
+}
+function socVendor(name,spec){
+ const developer = spec?.Разработчик?.trim().toLowerCase()
+ if(Object.hasOwn(socVendorColors,developer)) return developer
+ if(developer) return ''
+ if(/^(Qualcomm|Snapdragon)\b/i.test(name)) return 'qualcomm'
+ if(/^(MediaTek|Dimensity|Helio)\b/i.test(name)) return 'mediatek'
+ if(/^(Samsung|Exynos)\b/i.test(name)) return 'samsung'
+ if(/^(HiSilicon|Kirin)\b/i.test(name)) return 'hisilicon'
+ if(/^(Unisoc|Spreadtrum)\b/i.test(name)) return 'unisoc'
+ return name.split(/\s+/)[0].toLowerCase()
+}
 function compareCards(models,specs){
  const stats=['Ядра','Техпроцесс','iGPU'].filter(k=>specs.some(s=>s[k]&&s[k].length<24))
  const cards=models.map((model,i)=>{
@@ -901,21 +933,23 @@ function details(models){
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
+ const vendorColors = type === 'soc' ? socVendorColors : gpuVendorColors
  const vendors = models.map(name=>{
+  if(type === 'soc') return socVendor(name,parts.soc[name])
   if(type === 'gpu') return gpuVendor(name,parts.gpu[name]||{})
   if(type !== 'cpu') return ''
   const developer = parts.cpu[name]?.Разработчик?.trim().toLowerCase()
   if(developer === 'intel' || developer === 'amd') return developer
   return name.match(/^(Intel|AMD)\b/i)?.[0].toLowerCase() || ''
  })
- const sharedVendor = vendors.length === 2 && vendors[0] && vendors[0] === vendors[1]
+ const sharedVendor = vendors.length === 2 && Object.hasOwn(vendorColors,vendors[0]) && vendors[0] === vendors[1]
  const palette = vendors.map((vendor,i)=>{
-  const color = gpuVendorColors[vendor]?.[sharedVendor ? i : 0]
+  const color = vendorColors[vendor]?.[sharedVendor ? i : 0]
   return color ? '--'+(i===0?'a':'b')+':'+color : ''
  }).filter(Boolean).concat(sharedVendor ? [
   '--gpu-second-tint:14%',
-  '--gpu-first-bar:'+gpuVendorColors[vendors[0]][2],
-  '--gpu-second-bar:'+gpuVendorColors[vendors[0]][3]
+  '--gpu-first-bar:'+vendorColors[vendors[0]][2],
+  '--gpu-second-bar:'+vendorColors[vendors[0]][3]
  ] : []).join(';')
  main.innerHTML=`<article class="comparison comparison-${type}" ${palette ? 'style="'+palette+'"' : ''}><div class="crumb"><a href="#home">Главная</a> / <a href="#${type}">${labels[type]}</a> / ${models.length===2?'Сравнение':'Характеристики'}</div>
  <div class="compare-intro" id="overview"><h1>${models.map(n=>esc(shortName(type,n))).join(' <em>vs</em> ')}</h1>
