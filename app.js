@@ -436,6 +436,14 @@ function deviceArt(category,name=''){
  const stamp=kind==='soc'?(category==='gpu'?'iGPU':'SoC'):brand||'CPU'
  return `<i class="device-art art-${kind}" aria-hidden="true"><i>${kind==='cpu'||kind==='soc'?esc(stamp.slice(0,10)):''}</i><i></i></i>`
 }
+function gpuVendor(model,s){
+  const developer = s['Разработчик'] || ''
+  return
+   /^NVIDIA$/i.test(developer) || /^(GeForce|Quadro|Titan)\b/i.test(model) ? 'nvidia' :
+   /^(AMD|ATI)\b/i.test(developer) || /^(Radeon|FirePro)\b/i.test(model) ? 'amd' :
+   /^Intel$/i.test(developer) || /^Arc\b/i.test(model) ? 'intel' : ''
+}
+const gpuVendorColors = {nvidia:'#29751c',amd:'#bb252c',intel:'#215fc6'}
 function compareCards(models,specs){
  const stats=['Ядра','Техпроцесс','iGPU'].filter(k=>specs.some(s=>s[k]&&s[k].length<24))
  const cards=models.map((model,i)=>{
@@ -443,11 +451,7 @@ function compareCards(models,specs){
   const photo=devicePhoto(type,model,'portrait')
   const config=(type==='smartphone'?[s.SoC]:hardwareSections[type]?[s.Архитектура,s.Тип||s.Сегмент]:[]).filter(v=>v&&v.length<55)
   const title=esc(shortName(type,model))
-  const developer = s['Разработчик'] || ''
-  const vendor = type !== 'gpu' ? '' :
-   /^NVIDIA$/i.test(developer) || /^(GeForce|Quadro|Titan)\b/i.test(model) ? 'nvidia' :
-   /^(AMD|ATI)\b/i.test(developer) || /^(Radeon|FirePro)\b/i.test(model) ? 'amd' :
-   /^Intel$/i.test(developer) || /^Arc\b/i.test(model) ? 'intel' : ''
+  const vendor = type === 'gpu' ? gpuVendor(model,s) : ''
   return `<div class="product" ${vendor ? `data-gpu-vendor="${vendor}"` : ''}>
    ${photo?`<button data-zoom="${esc(model)}" aria-label="Увеличить фото ${title}">${photo}</button>`:deviceArt(type,model)}
    <button class="product-name" data-slot="${i}" title="Выбрать модель">${title} ${icon('down')}</button>
@@ -895,7 +899,11 @@ function details(models){
  const tests=type==='gpu'?names.game.flatMap(name=>Object.values(games[name].presets)
   .map(test=>extendTest(games[name],test,models))
   .filter(test=>models.some(n=>Object.hasOwn(test.results,n))).map(test=>({name,test}))).sort((a,b)=>priority(b.test)-priority(a.test)):[]
- main.innerHTML=`<article class="comparison comparison-${type}"><div class="crumb"><a href="#home">Главная</a> / <a href="#${type}">${labels[type]}</a> / ${models.length===2?'Сравнение':'Характеристики'}</div>
+ const palette = type === 'gpu' ? models.map((name,i)=>{
+  const color = gpuVendorColors[gpuVendor(name,parts.gpu[name]||{})]
+  return color ? '--'+(i===0?'a':'b')+':'+color : ''
+ }).filter(Boolean).join(';') : ''
+ main.innerHTML=`<article class="comparison comparison-${type}" ${palette ? 'style="'+palette+'"' : ''}><div class="crumb"><a href="#home">Главная</a> / <a href="#${type}">${labels[type]}</a> / ${models.length===2?'Сравнение':'Характеристики'}</div>
  <div class="compare-intro" id="overview"><h1>${models.map(n=>esc(shortName(type,n))).join(' <em>vs</em> ')}</h1>
  <div class="compare-tools">
  ${models.length===2&&keys.length?'<button data-diff>'+icon('filter')+'Только различия</button>':''}
