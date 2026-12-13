@@ -5,7 +5,23 @@ body{color:var(--ink);font-family:"Segoe UI",Arial,sans-serif}
 header{background:#102941;border:0;color:white}
 header .top{gap:3%;height:68px}
 .logo,.logo:hover{color:white;letter-spacing:-.9px;gap:10px}
-.logo i{--green:#38dec0;width:26px;height:24px}
+.logo-chip{
+ position:relative;display:grid;place-items:center;flex:none;
+ width:24px;height:24px;margin-inline:3px;border-radius:6px;
+ background:#38dec0;color:#123047;
+ font:900 17px/1 system-ui,sans-serif;letter-spacing:0;
+}
+.logo-chip::before,.logo-chip::after{
+ content:"";position:absolute;pointer-events:none;color:#38dec0;border-radius:1px;
+}
+.logo-chip::before{
+ width:2px;height:3px;top:-3px;left:11px;background:currentColor;
+ box-shadow:-5px 0,5px 0,-5px 27px,0 27px,5px 27px;
+}
+.logo-chip::after{
+ width:3px;height:2px;left:-3px;top:11px;background:currentColor;
+ box-shadow:0 -5px,0 5px,27px -5px,27px 0,27px 5px;
+}
 header nav{color:#d2dfec;font-size:14px;gap:clamp(12px,2vw,30px)}
 header nav a:hover,header nav a.current{color:white}
 .current:after{background:#36dfbd;border-radius:4px 4px 0 0}
