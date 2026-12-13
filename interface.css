@@ -366,3 +366,6 @@ dialog section button:has(.thumb){min-height:60px}
 .product [data-zoom]:has(.hardware-photo){display:block;white-space:normal;min-width:0}
 .product [data-zoom] .photo-example{width:100%;margin:0;white-space:normal;font-weight:400}
 .hardware-photo.portrait[src$="/sd-8-gen-2-social"]{object-fit:cover}
+.comparison-gpu .products > .product[data-gpu-vendor="nvidia"]{--accent:#29751c}
+.comparison-gpu .products > .product[data-gpu-vendor="amd"]{--accent:#bb252c}
+.comparison-gpu .products > .product[data-gpu-vendor="intel"]{--accent:#215fc6}

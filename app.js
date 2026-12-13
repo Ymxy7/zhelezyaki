@@ -443,7 +443,12 @@ function compareCards(models,specs){
   const photo=devicePhoto(type,model,'portrait')
   const config=(type==='smartphone'?[s.SoC]:hardwareSections[type]?[s.Архитектура,s.Тип||s.Сегмент]:[]).filter(v=>v&&v.length<55)
   const title=esc(shortName(type,model))
-  return `<div class="product">
+  const developer = s['Разработчик'] || ''
+  const vendor = type !== 'gpu' ? '' :
+   /^NVIDIA$/i.test(developer) || /^(GeForce|Quadro|Titan)\b/i.test(model) ? 'nvidia' :
+   /^(AMD|ATI)\b/i.test(developer) || /^(Radeon|FirePro)\b/i.test(model) ? 'amd' :
+   /^Intel$/i.test(developer) || /^Arc\b/i.test(model) ? 'intel' : ''
+  return `<div class="product" ${vendor ? `data-gpu-vendor="${vendor}"` : ''}>
    ${photo?`<button data-zoom="${esc(model)}" aria-label="Увеличить фото ${title}">${photo}</button>`:deviceArt(type,model)}
    <button class="product-name" data-slot="${i}" title="Выбрать модель">${title} ${icon('down')}</button>
    ${config.length?`<small class="configuration">${config.map(esc).join(' · ')}</small>`:''}
