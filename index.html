@@ -4,17 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Silicore — сравнение комплектующих</title>
+<meta name="description" content="Сравнение видеокарт, процессоров, смартфонов и SoC по характеристикам, тестам производительности и игровому FPS.">
+<meta property="og:title" content="Silicore — сравнение комплектующих">
+<meta property="og:description" content="Характеристики, рейтинги и сравнение производительности устройств.">
 <link rel="icon" type="image/svg+xml" href="silicore-icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="silicore-180.png">
 <link rel="manifest" href="silicore.webmanifest">
 <link rel="stylesheet" href="style.css?v=games-3">
-<link rel="preload" as="script" href="app.js?v=boards-35">
+<link rel="preload" as="script" href="app.js?v=compare-value-1">
 <script defer src="catalog/files.js?v=iphone-specs"></script>
 <script defer src="phone-names.js"></script>
 <script defer src='phone-panel.js?v=phone-colors'></script>
 <script defer src="fps-predict.js?v=images-7"></script>
-<script defer src="loader.js?v=boards-35" onerror="document.querySelector('#catalog-loading span').textContent='Ошибка загрузки сайта.';document.querySelector('#catalog-loading a').hidden=false"></script>
-<link rel="stylesheet" href="interface.css?v=section-headers">
+<script defer src="loader.js?v=compare-value-1" onerror="document.querySelector('#catalog-loading span').textContent='Ошибка загрузки сайта.';document.querySelector('#catalog-loading a').hidden=false"></script>
+<link rel="stylesheet" href="interface.css?v=compare-value-1">
 <style>
 #catalog-loading{min-height:40vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;color:#394958}
 #catalog-loading.loading-notice{position:fixed;inset:auto 0 16px;margin:auto;width:fit-content;max-width:95vw;min-height:0;flex-direction:row;background:white;border-radius:12px;padding:12px 18px;box-shadow:0 3px 20px #0002;z-index:100}
@@ -32,6 +35,7 @@
 <a class="logo" href="#home"><span class="logo-chip" aria-hidden="true"></span>Silicore</a>
 <nav id="categories" aria-label="Разделы сайта"></nav>
 <button id="search" aria-label="Поиск по сайту"></button>
+<button id="saved" aria-label="Избранное" title="Избранное">☆</button>
 <button id="menu" aria-label="Разделы сайта" aria-expanded="false" aria-controls="categories"><i></i></button>
 </div></header>
 <main class="wrap">
@@ -44,6 +48,7 @@
 <dialog aria-labelledby="picker-title"><div class="line"><strong id="picker-title"></strong><button id="close" aria-label="Закрыть" autofocus>×</button></div>
 <input type="search" placeholder="Начните вводить название…" aria-label="Поиск"><section></section></dialog>
 <dialog id="photo-viewer" aria-label="Изображение устройства"></dialog>
+<dialog id="saved-dialog" aria-labelledby="saved-title"><div class="line"><strong id="saved-title">Избранное</strong><button id="saved-close" type="button" aria-label="Закрыть">×</button></div><div id="saved-items"></div></dialog>
 </body></html>
 
 
