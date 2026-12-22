@@ -47,19 +47,35 @@ function qualityLabel(label){
  return [base,...flags.filter(f=>!base.includes(f))].join(' ')
 }
 function presetLabels(items,withSize){
- const labels=items.map(({preset})=>{
-  const [q,res]=preset.split('|')
-  return qualityLabel(q)+(withSize?' '+res.replace('x',' x '):'')
+ // Keep the original scaling mode, OS, CPU and game version visible.
+ const base=items.map(t=>{
+  const [raw,res='']=t.preset.split('|')
+  const publisher=t.publisher||(t.estimate?'PCGameBenchmarks':t.direct?'Open GPU':'Chaynikam')
+  const quality=raw.replace(/^([a-z])/,(_,c)=>c.toUpperCase())
+  const source=quality.toLowerCase().includes(publisher.toLowerCase())?'':' · '+publisher
+  return quality+(withSize?' · '+res.replace('x',' x '):'')+source
  })
  const seen=new Map()
- return labels.map((label,i)=>{
-  if(labels.indexOf(label)===labels.lastIndexOf(label))return label
-  const t=items[i]
-  const key=label+' · '+(t.publisher|| (t.estimate?'PCGameBenchmarks':t.direct?'Open GPU':'Chaynikam'))
-  const count=(seen.get(key)||0)+1
-  seen.set(key,count)
-  return count===1?key:key+' ('+count+')'
+ return base.map(label=>{
+  const count=(seen.get(label)||0)+1
+  seen.set(label,count)
+  return count===1?label:label+' ('+count+')'
  })
+}
+// A known matching CPU is a minimum condition, not proof of an identical test rig.
+function fpsComparability(test,models){
+ if(models.length!==2||!models.every(n=>Object.hasOwn(test.results,n)))return {matched:false,reason:''}
+ if(test.base||test.estimate||models.some(n=>test.predictions?.[n]))return {matched:false,reason:'В паре есть прогноз; проценты не рассчитываются.'}
+ if(!test.direct)return {matched:false,reason:'Архив не разделяет замеры и прогнозы для каждой карты.'}
+ const cpus=models.map(n=>{
+  const alt=test.alternateSources?.[n]
+  return String(alt?alt.cpu??'':test.cpu??'').trim()
+ })
+ const known=cpus.every(cpu=>cpu&&!/не указан|зависит|unknown|n\/a/i.test(cpu))
+ if(!known)return {matched:false,reason:'Процессор указан не для всех замеров.'}
+ if(cpus[0].toLowerCase()!==cpus[1].toLowerCase())return {matched:false,reason:'Разные процессоры — проценты не рассчитываются.'}
+ if(models.some(n=>/FSR|DLSS|XeSS|frame generation/i.test(test.alternateSources?.[n]?.note||'')))return {matched:false,reason:'Есть различия в настройках отдельных замеров.'}
+ return {matched:true,reason:'Одинаковый CPU; остальные компоненты стенда могут отличаться.'}
 }
 const fpsSource=record=>record.direct?(record.url??record.source):
  'https://web.archive.org/web/'+record.stamp+'/'+(record.url??record.source)
@@ -120,7 +136,7 @@ function shortName(category,name){
 const hiddenPhoneFields=['Вне списка смартфонов','Другая запись смартфона','Скрытая модификация Xiaomi','Вне каталога Xiaomi','Скрытая модификация Samsung','Вне каталога Samsung','Скрытая модификация Huawei','Вне каталога Huawei']
 function vendorLabel(category,name){
  const value=parts[category]?.[name]?.Разработчик?.trim()
- if(value)return value
+ if(value)return ({intel:'Intel',amd:'AMD',nvidia:'NVIDIA',ati:'ATI','ati ( amd )':'ATI',apple:'Apple',qualcomm:'Qualcomm',samsung:'Samsung',mediatek:'MediaTek',huawei:'Huawei',hisilicon:'HiSilicon',vivo:'vivo'})[value.toLowerCase()]||value
  if(category==='gpu'){
   if(/^(Mobility Radeon|Radeon|FirePro)/i.test(name))return 'AMD'
   if(/^(GeForce|Quadro|Titan|NVS )/i.test(name))return 'NVIDIA'
@@ -240,7 +256,7 @@ $('#categories').onclick=()=>setMenu(false)
 $('#search').innerHTML=icon('search')+'<span>Поиск по сайту</span><kbd>/</kbd>'
 $('#search').onclick=()=>withSections([...categories,'titles'],()=>pick('Поиск по сайту',null,({c,n})=>go(c,n)))
 document.onkeydown=e=>{
- if(e.key==='/'&&!viewer.open&&!dialog.open&&e.target.tagName!=='INPUT'){e.preventDefault();$('#search').click()}
+ if(e.key==='/'&&!viewer.open&&!dialog.open&&!$('#saved-dialog').open&&e.target.tagName!=='INPUT'){e.preventDefault();$('#search').click()}
 }
 function go(...args){
  const url='#'+args.map(encode).join('/')
@@ -323,7 +339,7 @@ const hardwareSections={
   'Технологии':['Набор инструкций','Другие модули']
  },
  gpu:{
-  'Общие сведения':['Дата выхода','Производитель','Тип','Сегмент','Интерфейс'],
+  'Общие сведения':['Дата выхода','Дата анонса','Производитель','Тип','Сегмент','Интерфейс'],
   'Графический процессор':['Архитектура','Ядро','Вариант GPU','Варианты GPU','Количество GPU','Техпроцесс','Площадь','Количество транзисторов'],
   'Вычислительные блоки':['Шейдерные блоки','Вычислительные блоки','Исполнительные блоки EU','Исполнительные блоки','Ядра Xe','Ядра XMX','RT-ядра','Поколение RT-ядер','Тензорные ядра','Поколение тензорных ядер','Ускорители ИИ','ROPs','TMUs'],
   'Частоты':['Базовая частота','Игровая частота','Частота Boost','Частота ядра','Графическая частота','Частота шейдерных блоков'],
@@ -554,8 +570,8 @@ function home(){
 }
 const rankingPreferences={}
 function memoryGB(raw){
- const sizes=Array.from(String(raw).matchAll(/([\d.,]+)\s*(GB|ГБ|МБ|MB|ТБ|TB)/gi),
-  ([,size,unit])=>parseFloat(size.replace(',','.'))*(/^[TТ]/i.test(unit)?1024:/^[MМ]/i.test(unit)?1/1024:1))
+ const sizes=Array.from(String(raw).matchAll(/([\d.,]+)\s*(GB|ГБ|МБ|MB|ТБ|TB|КБ|KB)/gi),
+  ([,size,unit])=>parseFloat(size.replace(',','.'))*(/^[TТ]/i.test(unit)?1024:/^[MМ]/i.test(unit)?1/1024:/^[KК]/i.test(unit)?1/1048576:1))
  return sizes.length?Math.max(...sizes):NaN
 }
 const rankingMoreObserver=typeof IntersectionObserver==='function'
@@ -689,6 +705,7 @@ function ranking(){
  <select class="select" id="resolution" aria-label="Разрешение">${resolutions.map(res=>`<option value="${res}" ${res===resolution?'selected':''}>${res.replace('x',' x ')}${variants.some(v=>v.preset.endsWith('|'+res))?'':' · нет данных'}</option>`).join('')}</select>
  <select class="select" id="quality" aria-label="Настройки графики" ${available.length?'':'disabled'}>${available.map((v,i)=>`<option value="${esc(v.preset)}" ${v===current?'selected':''}>${esc(labelsForQuality[i])}</option>`).join('')||'<option>Нет пресетов</option>'}</select></div></div>
  ${current?`
+ <p class="selected-preset" aria-live="polite">${esc(labelsForQuality[available.indexOf(current)])}</p>
  <div class="box"><div class="tools"><div class="filter">${icon('search')}<input type="search" placeholder="Найти видеокарту" aria-label="Найти видеокарту" value="${esc(filter)}"></div>
  <span>${current.base?'Расчёт FPS для пресета':current.estimate?'Прогноз · PCGameBenchmarks':current.direct?esc(current.publisher??current.board??'Open GPU Benchmarks'):'Замеры и прогнозы · Chaynikam.info'}</span></div>
  <div class="row head"><span>№</span><span>Видеокарта</span><button data-sort>Средний FPS ${ascending?'↑':'↓'}</button><span></span></div><div id="rows"></div></div>
@@ -734,10 +751,7 @@ function catalog(c){
  }
  const numeric=(n,field)=>parseFloat(String(spec(n)[field]??'').replace(',','.'))
  const year=n=>Number((spec(n)['Дата выхода']??spec(n)['Год выхода']??'').match(/\b(?:19|20)\d{2}\b/)?.[0])
- const memory=n=>{
-  const raw=spec(n)['Объём памяти']??''
-  return numeric(n,'Объём памяти')*(/gb/i.test(raw)?1024:/kb/i.test(raw)?1/1024:1)
- }
+ const memory=n=>memoryGB(spec(n)['Объём памяти']??'')
  const criteria={
   gpu:[['Общий рейтинг быстродействия',n=>gpuRatings[n]?.points],['Год выпуска',year],['Объём видеопамяти',memory],['TDP',n=>numeric(n,'TDP')],['Техпроцесс',n=>numeric(n,'Техпроцесс')],['Шейдерные блоки',n=>numeric(n,'Шейдерные блоки')],['RT-ядра',n=>numeric(n,'RT-ядра')]],
   cpu:[['Год выпуска',year],['Количество ядер',n=>numeric(n,'Ядра')],['Количество потоков',n=>numeric(n,'Потоки')],['TDP',n=>numeric(n,'TDP')],['Базовая частота',n=>numeric(n,'Базовая частота')*(/ghz/i.test(spec(n)['Базовая частота'])?1000:1)]],
@@ -791,7 +805,7 @@ function catalog(c){
  const previewFields={smartphone:['Экран','Аккумулятор','SoC'],gpu:['Архитектура','Объём памяти','TDP'],cpu:['Архитектура','Ядра','Сокет'],soc:['Ядра','Техпроцесс','iGPU']}
  const batch=items.slice(start,shown).map(n=>{
   const title=shortName(c,n)
-  const metadata=c==='game'?[gameInfo(n).year]:previewFields[c].flatMap(field=>spec(n)[field]?[spec(n)[field]]:[])
+  const metadata=c==='game'?[gameInfo(n).year]:previewFields[c].flatMap(field=>spec(n)[field]?[displayUnit(spec(n)[field])]:[])
   const rating=c==='gpu'?gpuRatings[n]:processorRatings[c]?.[n]
   if(rating)metadata.unshift(ratingText(rating))
   return `<article class="catalog-item"><a href="#${c}/${encode(n)}" title="${esc(n)}">${itemIcon(c,n)}<span>${esc(title)}<small>${metadata.filter(Boolean).map(esc).join(' · ')}</small></span>${icon('arrow')}</a>
@@ -835,12 +849,39 @@ function ratingText(score){
  const unit=({one:'балл',few:'балла',many:'баллов'})[new Intl.PluralRules('ru').select(score.points)]
  return (isEstimate(score)?'≈ ':'')+score.points.toLocaleString('ru')+' '+unit
 }
+function pricePanel(models,estimated){
+ return `<details class="value-panel"><summary>Цена и производительность</summary>
+ <p>Введите цены в рублях из выбранных магазинов. ${estimated?'В рейтинге есть расчётные баллы — результат приблизительный.':'Расчёт по баллам рейтинга.'}</p>
+ <div class="value-grid">${models.map((model,i)=>`<label>${esc(shortName(type,model))}<input data-price="${i}" type="number" inputmode="decimal" min="1" step="any" placeholder="Цена, ₽" aria-label="Цена ${esc(shortName(type,model))}, ₽"></label>`).join('')}</div>
+ <div class="value-result" aria-live="polite">Укажите обе цены для расчёта баллов на 1 000 ₽.</div></details>`
+}
+function priceValues(scores,prices){
+ if(!prices.every(n=>Number.isFinite(n)&&n>0))return null
+ const values=scores.map((s,i)=>s.points/prices[i]*1000)
+ return values.every(Number.isFinite)?values:null
+}
+function attachPrice(models){
+ const panel=$('.value-panel')
+ if(!panel)return
+ const scores=models.map(n=>type==='gpu'?gpuRatings[n]:processorRatings[type]?.[n])
+ const inputs=[...panel.querySelectorAll('[data-price]')]
+ const output=panel.querySelector('.value-result')
+ panel.addEventListener('input',()=>{
+  const prices=inputs.map(i=>i.valueAsNumber)
+  if(!prices.every(n=>Number.isFinite(n)&&n>0)){output.textContent='Укажите обе положительные цены для расчёта.';return}
+  const values=priceValues(scores,prices)
+  if(!values){output.textContent='Проверьте введённые цены.';return}
+  const fmt=n=>n.toLocaleString('ru-RU',{maximumFractionDigits:2})
+  const winner=values[0]>values[1]?0:1
+  output.textContent=models.map((n,i)=>shortName(type,n)+': '+fmt(values[i])+' балл. / 1 000 ₽').join(' · ')+(Math.abs(values[0]-values[1])<.00001?' · Одинаковая выгода':' · Выгоднее: '+shortName(type,models[winner])+' по этому тесту')
+ })
+}
 function ratingSummary(models,specs){
  const gpu=type==='gpu'
  const scores=models.map(n=>gpu?gpuRatings[n]:processorRatings[type][n])
  const scale=gpu?'3DMark Time Spy Graphics':'Geekbench 6 · все ядра'
  const max=Math.max(...scores.map(s=>s?.points??0))
- const comparable=scores.every(Boolean)
+ const comparable=scores.every(s=>Number.isFinite(s?.points)&&s.points>0)
  const estimated=scores.some(s=>s&&isEstimate(s))
  const peak=gpu?models.map(n=>{
   const m=parts.gpu[n].FP32?.match(/^([\d.,]+) ([MGT])FLOPS$/i)
@@ -858,6 +899,7 @@ function ratingSummary(models,specs){
  return `<div class="summary-panel gpu-summary">
   <strong>Общий рейтинг быстродействия</strong><div>${rows}</div>
   <small>Шкала ${scale}${estimated?' · ≈ расчёт по другим тестам':''}${comparable?' · 100% у лидера пары':' · Недостаточно данных для сравнения'}</small>
+  ${comparable?pricePanel(models,estimated):''}
   ${fallback}<details><summary>Как рассчитаны баллы</summary>${info}
   ${gpu?`<p>Основной результат — округлённый балл графического теста Time Spy по данным Notebookcheck. При его отсутствии используем один доступный результат Steel Nomad, Fire Strike, 3DMark 11, G3D Mark, Chaynikam.info или Cloud Gate.</p>`:`<p>Используем округлённую медиану многоядерного теста Geekbench 6 из Notebookcheck. Для SoC учитываем только процессорные ядра. При отсутствии замера пересчитываем доступный результат из других версий Geekbench, Cinebench, CPU Mark или архива Chaynikam.info.</p>`}
   <p>Для пересчёта берём модели с обоими результатами, группируем по близким баллам и интерполируем между медианами групп. Оценка приблизительная. Игровые FPS и теоретическая мощность FP32 в рейтинг не входят.</p></details>
@@ -909,8 +951,12 @@ function phoneSpecValue(spec,key){
  }
  return value
 }
+function displayUnit(value){
+ if(typeof value!=='string')return value
+ return value.replace(/^(\d+(?:[.,]\d+)?)\s*(GB|MB|KB|TB|W|nm|GHz|MHz|mAh|mA·h|g|bit)$/i,(_,n,u)=>n.replace('.',',')+' '+({gb:'ГБ',mb:'МБ',kb:'КБ',tb:'ТБ',w:'Вт',nm:'нм',ghz:'ГГц',mhz:'МГц',mah:'мА·ч','ma·h':'мА·ч',g:'г',bit:'бит'})[u.toLowerCase()])
+}
 function displaySpec(key,value){
- if(!/^(Дата|Год) выхода$/.test(key)||!/^\d{4}-\d{2}-\d{2}$/.test(value))return value
+ if(!/^(Дата|Год) выхода$/.test(key)||!/^\d{4}-\d{2}-\d{2}$/.test(value))return displayUnit(value)
  const [year,month,day]=value.split('-').map(Number)
  const months=['Января','Февраля','Марта','Апреля','Мая','Июня','Июля','Августа','Сентября','Октября','Ноября','Декабря']
  return months[month-1]&&day>=1&&day<=31?`${day} ${months[month-1]} ${year} г.`:value
@@ -997,7 +1043,13 @@ function attachNotes(){
 function details(models){
  const specs=models.map(n=>{
   const spec=parts[type][n]
-  return hardwareSections[type]?hardwareSpec(type,spec):spec
+  const normalized=hardwareSections[type]?hardwareSpec(type,spec):spec
+  if(type==='gpu'&&n==='GeForce RTX 4090 24GB'&&normalized['Дата выхода']==='2022-09-20'){
+   normalized['Дата выхода']='2022-10-12'
+   normalized['Дата анонса']='2022-09-20'
+   normalized['Источник даты выхода']='https://www.nvidia.com/en-gb/geforce/news/geforce-rtx-4090-out-now/'
+  }
+  return normalized
  })
 
  const sharedGeekbench7=specs.length===2&&specs.every(spec=>['одно ядро','все ядра'].every(mode=>Number(spec['Geekbench 7 · '+mode])>0))
@@ -1045,6 +1097,7 @@ function details(models){
  <div class="compare-tools">
  ${models.length===2&&keys.length?'<button data-diff>'+icon('filter')+'Только различия</button>':''}
  <button data-copy>${icon('link')}Скопировать ссылку</button>
+ <button data-save aria-pressed="${savedPages.some(item=>item.hash===location.hash)}">${savedPages.some(item=>item.hash===location.hash)?'★ В избранном':'☆ В избранное'}</button>
  </div>
  ${compareCards(models,specs)}
  ${models.some(model=>shortName(type,model)!==model)?`<details class="model-variants"><summary>Исходные названия моделей</summary><ul>${models.map(model=>'<li>'+esc(model)+'</li>').join('')}</ul></details>`:''}
@@ -1054,9 +1107,10 @@ function details(models){
  ${keys.length?`<section id="specs"><div class="section-head"><h2>Характеристики</h2>${models.length===2?'<label><input id="differences" type="checkbox"> Только различия</label>':''}</div>
  ${table}</section>`:''}
  ${tests.length?`<section id="game-fps"><div class="section-head"><h2>${specLabel("FPS в играх")}</h2></div>
- <p>Полосы сравнивают модели в пределах одного пресета и источника.</p>
+ <p>Полосы сравнивают модели в пределах одного пресета и источника. Проценты показываются только у прямых замеров с известным одинаковым CPU.</p>
  ${tests.some(x=>x.test.predictions)?fpsMethod:''}
  <div class="test-controls"><label class="shared-toggle" ${models.length===1?'hidden':''}><input id="shared-tests" type="checkbox" ${models.length===2?'checked':''}> Только общие результаты</label>
+ ${models.length===2?'<label><input id="matched-cpu" type="checkbox"> Только замеры с одинаковым CPU</label>':''}
  <select class="select" id="test-type" aria-label="Источник результатов"><option value="">Все источники</option><option value="archive">Chaynikam.info</option><option value="direct">Открытые замеры</option><option value="forecast">Прогноз по рейтингу</option><option value="estimate">Прогнозы PCGameBenchmarks</option></select></div>
  <div class="game-settings">
  <label>Разрешение<select id="fps-size" class="select"></select></label>
@@ -1067,6 +1121,7 @@ function details(models){
  const panel=$('.summary-panel')
  if(panel)panel.id='performance'
  else document.querySelector('[data-section=performance]')?.remove()
+ attachPrice(models)
  const differences=$('#differences')
 
  if(type!=='smartphone'&&($('#specs')||tests.length))attachNotes()
@@ -1076,7 +1131,7 @@ function details(models){
  }
  if(tests.length){
   const search=$('#game-filter')
-  const shared=$('#shared-tests')
+  const shared=$('#shared-tests'), matchedCpu=$('#matched-cpu')
   const sourceFilter=$('#test-type')
   const size=$('#fps-size'),qualityFilter=$('#fps-quality')
   const choices=new Map()
@@ -1098,13 +1153,15 @@ function details(models){
   }
   let visible=24
   const renderGames=()=>{
+   if(matchedCpu?.checked)sourceFilter.value='direct'
    const score=queryScore(search.value)
    const mode=sourceFilter.value
    const eligible=[]
    const expandable=[]
    for(const item of filters){
     if(search.value&&!score(item.key))continue
-    const test=mode==='direct'&&item.test.original?item.test.original:item.test
+    const test=(mode==='direct'||matchedCpu?.checked)&&item.test.original?item.test.original:item.test
+    if(matchedCpu?.checked&&!fpsComparability(test,models).matched)continue
     if(shared.checked&&!models.every(n=>Object.hasOwn(test.results,n)))continue
     if(mode==='direct'&&!models.some(n=>Object.hasOwn(test.results,n)))continue
     if(item.expandable&&(!mode||mode==='forecast'||mode==='estimate'))expandable.push(item)
@@ -1151,7 +1208,8 @@ function details(models){
     const [quality]=preset.split('|')
     const scale=Math.max(1,...models.map(model=>parseFloat(results[model])||0))
     const values=models.map(model=>/^\d+(?:\.\d+)?$/.test(results[model])?Number(results[model]):NaN)
-    const delta=values.length===2&&values.every(v=>Number.isFinite(v)&&v>0)?(Math.max(...values)/Math.min(...values)-1)*100:0
+    const comparison=fpsComparability(test,models)
+    const delta=comparison.matched&&values.length===2&&values.every(v=>Number.isFinite(v)&&v>0)?(Math.max(...values)/Math.min(...values)-1)*100:0
     return `<article class="game-card"><div class="game-card-head"><a href="#game/${encode(name)}/${encode(preset)}">${esc(name)}</a></div>
     <select class="select game-preset" data-index="${index}" aria-label="Пресет для ${esc(name)}">${items.map((item,i)=>{
      const [q]=item.preset.split('|')
@@ -1160,7 +1218,7 @@ function details(models){
     <div class="test-meta"><span title="${esc(quality)}">${esc(test.publisher||(test.estimate?'PCGameBenchmarks':test.direct?'Open GPU Benchmarks':'Chaynikam.info'))}</span> <a href="${esc(fpsSource(test))}" target="_blank" rel="noopener">${test.base?'Основа расчёта ↗':test.estimate?'Прогноз ↗':test.predictions?'База прогноза ↗':test.direct?'Замер':'Архив'}</a></div>
     ${models.map((model,i)=>`<div class="fps-model model-${i}"><span>${esc(shortName(type,model))}</span><strong>${test.predictions?.[model]?`≈ ${results[model]} FPS`:results[model]?(test.alternateSources?.[model]?.url?`<a href="${esc(test.alternateSources[model].url)}" target="_blank" rel="noopener">${esc(results[model])} FPS ↗</a>`:esc(results[model])+' FPS'):'Нет данных'}</strong>
      ${test.predictions?.[model]?`<small>Прогноз по рейтингу · ${test.base?'пересчёт из High 1920 x 1080':test.estimate?'по оценкам PCGameBenchmarks, низкая точность':'база из '+test.anchorCount+' карт'}</small>`:results[model]&&(test.alternateSources?.[model]?.note||test.cpu&&test.publisher!=='Notebookcheck')?`<small>${esc(test.alternateSources?.[model]?.note||test.cpu)}</small>`:''}<div class="track" aria-hidden="true"><div style="width:${100*(parseFloat(results[model])||0)/scale}%"></div></div></div>`).join('')}
-     ${delta>=0.1?`<p class="fps-delta">${test.predictions?'≈ ':''}${esc(shortName(type,models[values.indexOf(Math.max(...values))]))} · +${delta.toFixed(1)}%</p>`:''}</article>`
+     ${delta>=0.1?`<p class="fps-delta">${esc(shortName(type,models[values.indexOf(Math.max(...values))]))} · +${delta.toFixed(1)}%</p>`:''}${comparison.reason?`<small class="fps-context ${comparison.matched?'matched':'caution'}">${esc(comparison.reason)}</small>`:''}</article>`
    }
    const cards=$('.game-cards')
    cards.onchange=e=>{
@@ -1178,7 +1236,9 @@ function details(models){
     $('#more-tests').onclick=()=>{visible+=24;renderGames()}
    }
   }
-  search.oninput=shared.onchange=sourceFilter.onchange=size.onchange=qualityFilter.onchange=()=>{visible=24;renderGames()}
+  const changeFilters=()=>{visible=24;renderGames()}
+  search.oninput=shared.onchange=sourceFilter.onchange=size.onchange=qualityFilter.onchange=changeFilters
+  if(matchedCpu)matchedCpu.onchange=changeFilters
   renderGames()
  }
 }
@@ -1256,6 +1316,7 @@ function renderRoute(c,models){
   models[i]=phone?.['Другая запись смартфона']||phone?.['Скрытая модификация Xiaomi']||phone?.['Скрытая модификация Samsung']||phone?.['Скрытая модификация Huawei']||name
  })
  $('nav').innerHTML=Object.entries({home:'Главная',...labels}).map(([k,v])=>`<a class="${(c||'home')===k?'current':''}" href="#${k}">${v}</a>`).join('')
+ document.title=(models.length?models.join(' vs '):labels[c]||'Сравнение устройств')+' — Silicore'
  if(c==='gpu'&&models[0]==='boards')boardView(models.slice(1))
  else if(!Object.hasOwn(labels,c))home()
  else if(c==='game'&&Object.hasOwn(games,models[0])){
@@ -1286,6 +1347,17 @@ main.onclick=e=>{
  if(!b)return
  const a=b.dataset
  if(a.zoom)return showPhoto(a.zoom)
+ if('save' in a){
+  const hash=location.hash
+  const index=savedPages.findIndex(item=>item.hash===hash)
+  if(index>=0)savedPages.splice(index,1)
+  else savedPages.push({hash,title:main.querySelector('h1')?.textContent||'Сравнение'})
+  persistSaved()
+  const exists=index<0
+  b.textContent=exists?'★ В избранном':'☆ В избранное'
+  b.setAttribute('aria-pressed',String(exists))
+  return
+ }
  if('diff' in a){
   const check=$('#differences')
   if(!check.checked)check.click()
@@ -1331,5 +1403,28 @@ main.onclick=e=>{
   pick('Сравнить с…',c,({n})=>go(c,first,n),first)
  }
 }
-window.onhashchange=route
+let savedPages=[]
+try{
+ const parsed=JSON.parse(localStorage.getItem('silicore.saved.v1')||'[]')
+ if(Array.isArray(parsed))savedPages=parsed.filter(item=>item&&typeof item.title==='string'&&typeof item.hash==='string'&&/^#(?:gpu|cpu|smartphone|soc)\//.test(item.hash))
+}catch{}
+function persistSaved(){
+ try{localStorage.setItem('silicore.saved.v1',JSON.stringify(savedPages))}catch{}
+ const picked=savedPages.some(item=>item.hash===location.hash)
+ const button=main.querySelector('[data-save]')
+ if(button){button.textContent=picked?'★ В избранном':'☆ В избранное';button.setAttribute('aria-pressed',String(picked))}
+}
+const savedDialog=$('#saved-dialog')
+function renderSaved(){
+ const items=$('#saved-items')
+ items.innerHTML=savedPages.map((item,i)=>`<div class="saved-entry"><a href="${esc(item.hash)}">${esc(item.title)}</a><button type="button" data-remove="${i}" aria-label="Удалить ${esc(item.title)}">×</button></div>`).join('')||'<p>Сохранённые устройства и сравнения появятся здесь.</p>'
+}
+$('#saved').onclick=()=>{renderSaved();savedDialog.showModal()}
+$('#saved-close').onclick=()=>savedDialog.close()
+$('#saved-items').onclick=e=>{
+ const b=e.target.closest('[data-remove]')
+ if(b){savedPages.splice(Number(b.dataset.remove),1);persistSaved();renderSaved()}
+ else if(e.target.closest('a'))savedDialog.close()
+}
+window.onhashchange=()=>{if(savedDialog.open)savedDialog.close();route()}
 route()
