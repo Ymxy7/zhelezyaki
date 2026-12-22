@@ -418,3 +418,34 @@ header .current::after{background:var(--header-accent)}
 header #search{background:#f7f7f7;color:#373737}
 header #search:hover{background:#e5e5e5}
 header :focus-visible{outline-color:var(--header-accent)}
+
+/* Comparison utilities */
+#saved{flex:none;padding:7px 10px;border:1px solid currentColor;border-radius:10px;font-size:23px;line-height:1;color:inherit;background:#ffffff0d}
+#saved:hover{background:#ffffff24}
+#saved-dialog{width:min(580px,94vw);max-height:85dvh;color:var(--ink);border:1px solid var(--line);padding:20px}
+#saved-dialog .line{justify-content:space-between;margin-bottom:14px}
+#saved-dialog .line strong{font-size:20px}
+#saved-dialog button{font-size:20px;color:inherit;padding:5px 12px;border-radius:7px}
+#saved-dialog button:hover{background:var(--soft)}
+#saved-items{max-height:60dvh;overflow-y:auto}
+.saved-entry{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.saved-entry a{flex:1;color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+.value-panel{border:1px solid var(--line);border-radius:11px;padding:14px 16px}
+.value-panel summary{cursor:pointer;font-weight:600;color:var(--ink)}
+.value-panel p{margin:8px 0;color:var(--muted)}
+.value-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.value-grid label{display:grid;gap:6px;min-width:0;color:var(--ink);font-size:14px;font-weight:500;overflow-wrap:anywhere}
+.value-grid input{width:100%;min-width:0;background:#fff;color:var(--ink);border:1px solid var(--line);padding:10px;font-size:16px}
+.value-result{font-size:14px;line-height:1.55;color:var(--ink);font-weight:500;padding:10px 12px;background:#f4f7fa;border-radius:8px}
+.fps-context{display:block;font-size:13px;line-height:1.45;margin-top:8px;padding:7px 9px;border-radius:7px;background:#eef5f3;color:#235d4a}
+.fps-context.caution{background:#fff5e0;color:#7a5015}
+.compare-tools [data-save][aria-pressed=true]{background:#e5f4e9;color:#216b42;border-color:#a1c9a8}
+.game-preset,#quality{max-width:100%;text-overflow:ellipsis}
+.test-controls{flex-wrap:wrap}
+@media(max-width:600px){
+ #saved{padding:7px 8px;font-size:21px}
+ .value-grid{grid-template-columns:1fr}
+ .value-panel{padding:12px}
+ .fps-context{font-size:13px}
+}
+.selected-preset{font-size:13px;color:var(--muted);margin:0 0 10px;overflow-wrap:anywhere}
